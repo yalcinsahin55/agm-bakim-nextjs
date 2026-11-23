@@ -7,11 +7,14 @@ interface EngineMaintenanceCardProps {
   records: MotorMaintenanceRecord[];
   open: boolean;
   recordsLoading: boolean;
+  canManage: boolean;
   onToggle: () => void;
   onShowQr: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }
 
-export default function EngineMaintenanceCard({ engine, records, open, recordsLoading, onToggle, onShowQr }: EngineMaintenanceCardProps) {
+export default function EngineMaintenanceCard({ engine, records, open, recordsLoading, canManage, onToggle, onShowQr, onEdit, onDelete }: EngineMaintenanceCardProps) {
   const sortedRecords = records
     .slice()
     .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
@@ -63,6 +66,13 @@ export default function EngineMaintenanceCard({ engine, records, open, recordsLo
           >
             ▣ Hızlı bakım QR kodu göster ve indir
           </button>
+
+          {canManage && (
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={onEdit} className="rounded-control border border-teal/40 bg-teal/10 py-2.5 text-[11px] font-extrabold text-teal transition hover:bg-teal/20">Motor bilgilerini düzenle</button>
+              <button type="button" onClick={onDelete} className="rounded-control border border-red/40 bg-red/10 py-2.5 text-[11px] font-extrabold text-red transition hover:bg-red/20">Motoru sil</button>
+            </div>
+          )}
 
           {recordsLoading ? (
             <div className="text-center text-[11px] text-muted py-4">Bakım geçmişi yükleniyor...</div>

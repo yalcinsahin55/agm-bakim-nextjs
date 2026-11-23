@@ -14,6 +14,7 @@ import { engineSortKey } from "@/lib/status";
 import { averageNonZeroLoad } from "@/lib/loadMath";
 import { buildQuickMaintenanceLink } from "@/lib/quickMaintenanceLink";
 import EngineAddForm from "./_components/EngineAddForm";
+import EngineEditModal from "./_components/EngineEditModal";
 import EngineMaintenanceCard from "./_components/EngineMaintenanceCard";
 import EngineQrModal from "./_components/EngineQrModal";
 import type { EngineMaintenanceOption, EngineResponse, MotorEngine, MotorMaintenanceRecord } from "./_lib/types";
@@ -30,6 +31,11 @@ export default function MotorlarPage() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [showAdd, setShowAdd] = useState(false);
+  const [editingEngine, setEditingEngine] = useState<MotorEngine | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editHours, setEditHours] = useState("");
+  const [editLoad, setEditLoad] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [newName, setNewName] = useState("");
   const [newHours, setNewHours] = useState("");
   const [newLoad, setNewLoad] = useState("");
@@ -39,6 +45,7 @@ export default function MotorlarPage() {
   const { signal } = useAbortableFetch();
 
   const canAdd = user?.role === "yonetici";
+  const canManageEngines = user?.role === "yonetici";
 
   useEffect(() => {
     if (!showAdd || !canAdd) return;
@@ -205,6 +212,72 @@ export default function MotorlarPage() {
     }
   }
 
+  function startEditingEngine(engine: MotorEngine) {
+    setEditingEngine(engine);
+    setEditName(engine.name);
+    setEditHours(String(engine.hours ?? 0));
+    setEditLoad(String(engine.load_kw ?? 0));
+  }
+
+  async function saveEngineChanges(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingEngine) return;
+    const hours = Number(editHours);
+    const loadKw = Number(editLoad);
+    if (!editName.trim() || !Number.isFinite(hours) || hours < 0 || !Number.isFinite(loadKw) || loadKw < 0) {
+      toast.error("Motor adı, saati ve yükü geçerli olmalıdır.");
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const response = await fetch(`/api/engines/${encodeURIComponent(editingEngine._id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: editName, hours, load_kw: loadKw }),
+      });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) {
+        toast.error(data.error || "Motor bilgileri güncellenemedi.");
+        return;
+      }
+      toast.success("Motor bilgileri güncellendi.");
+      setEditingEngine(null);
+      if (qrEngine?._id === editingEngine._id) setQrEngine({ ...editingEngine, name: editName.trim(), hours, load_kw: loadKw });
+      void reload();
+    } catch {
+      toast.error("Motor bilgileri güncellenirken sunucuya ulaşılamadı.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function deleteEngine(engine: MotorEngine) {
+    if (!window.confirm(`${engine.name} motoru silinsin mi? Saat geçmişi ve varsa motor bilgi kartı da silinir. Bakım kaydı, yağ analizi veya basınç ölçümü bulunan motorlar geçmiş verileri korumak için silinemez.`)) return;
+    const loadingToast = toast.loading("Motor siliniyor...");
+    try {
+      const response = await fetch(`/api/engines/${encodeURIComponent(engine._id)}`, { method: "DELETE" });
+      const data = await response.json() as { error?: string };
+      toast.dismiss(loadingToast);
+      if (!response.ok) {
+        toast.error(data.error || "Motor silinemedi.");
+        return;
+      }
+      toast.success(`${engine.name} motoru silindi.`);
+      setRecordsByEngine((current) => {
+        const next = { ...current };
+        delete next[engine._id];
+        return next;
+      });
+      if (openId === engine._id) setOpenId(null);
+      if (qrEngine?._id === engine._id) setQrEngine(null);
+      void reload();
+    } catch {
+      toast.dismiss(loadingToast);
+      toast.error("Motor silinirken sunucuya ulaşılamadı.");
+    }
+  }
+
   if (loading) {
     return (
       <div>
@@ -282,11 +355,14 @@ export default function MotorlarPage() {
             <EngineMaintenanceCard
               key={engine._id}
               engine={engine}
+              canManage={canManageEngines}
               records={recordsByEngine[engine._id] || []}
               open={openId === engine._id}
               recordsLoading={loadingEngineId === engine._id}
               onToggle={() => void toggleEngine(engine._id)}
               onShowQr={() => setQrEngine(engine)}
+              onEdit={() => startEditingEngine(engine)}
+              onDelete={() => void deleteEngine(engine)}
             />
           ))}
         </div>
@@ -310,6 +386,20 @@ export default function MotorlarPage() {
           qrDataUrl={qrDataUrl}
           onClose={() => setQrEngine(null)}
           onCopy={() => void copyQrLink()}
+        />
+      )}
+      {editingEngine && (
+        <EngineEditModal
+          engine={editingEngine}
+          name={editName}
+          hours={editHours}
+          load={editLoad}
+          saving={savingEdit}
+          onNameChange={setEditName}
+          onHoursChange={setEditHours}
+          onLoadChange={setEditLoad}
+          onClose={() => setEditingEngine(null)}
+          onSubmit={saveEngineChanges}
         />
       )}
       <BottomNav />

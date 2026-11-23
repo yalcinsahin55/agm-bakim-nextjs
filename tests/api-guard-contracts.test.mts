@@ -59,6 +59,17 @@ test("engines POST has rate limit", async () => {
   assert.match(route, /enforceApiRateLimit\(/, "engines POST must have rate limit");
 });
 
+test("engine PATCH and DELETE require authentication, admin role, and rate limits", async () => {
+  const route = await source("app/api/engines/[id]/route.ts");
+  assert.match(route, /export async function PATCH\(/);
+  assert.match(route, /export async function DELETE\(/);
+  assert.match(route, /getCurrentUser\(/, "engine mutations must authenticate");
+  assert.match(route, /isAdmin\(user\.role\)/, "engine mutations must require admin role");
+  assert.match(route, /engine-update/);
+  assert.match(route, /engine-delete/);
+  assert.match(route, /enforceApiRateLimit\(/, "engine mutations must be rate limited");
+});
+
 test("maintenance-types POST has rate limit", async () => {
   const route = await source("app/api/maintenance-types/route.ts");
   assert.match(route, /enforceApiRateLimit\(/, "maintenance-types POST must have rate limit");
