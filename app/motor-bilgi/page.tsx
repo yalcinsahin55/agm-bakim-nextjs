@@ -225,6 +225,27 @@ export default function MotorBilgiPage() {
           </>
         )}
 
+        {items.length > 0 && (
+          <section className="mb-3 rounded-card border border-teal/30 bg-gradient-to-br from-teal/10 via-panel to-panel p-3.5" aria-label="Motor bilgi kartlarını toplu indir">
+            <div className="mb-2">
+              <div className="text-[12px] font-extrabold text-text">Toplu dışa aktar</div>
+              <div className="mt-0.5 text-[10px] text-muted">{items.length} motor bilgi kartı tek dosyada</div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href="/api/equipment-info/export?format=xlsx"
+                download
+                className="rounded-control border border-teal/40 bg-teal/10 px-3 py-2.5 text-center text-[11px] font-extrabold text-teal transition hover:bg-teal/20"
+              >Tümünü Excel indir</a>
+              <a
+                href="/api/equipment-info/export?format=pdf"
+                download
+                className="rounded-control border border-amber/40 bg-amber/10 px-3 py-2.5 text-center text-[11px] font-extrabold text-amber transition hover:bg-amber/20"
+              >Tümünü PDF indir</a>
+            </div>
+          </section>
+        )}
+
         <div className="relative mb-3">
           <AppIcon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Motor ara..." className="w-full bg-panel2 border border-border rounded-control pl-9 pr-3 py-2.5 text-sm outline-none focus:border-teal focus:ring-2 focus:ring-teal/20 transition" />

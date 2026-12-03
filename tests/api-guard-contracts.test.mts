@@ -40,16 +40,19 @@ test("equipment-info endpoint requires authentication", async () => {
   assert.match(route, /getCurrentUser\(/, "equipment-info must authenticate");
 });
 
-test("equipment info card exports are authenticated, rate-limited, and support Excel and PDF", async () => {
-  const route = await source("app/api/equipment-info/[id]/export/route.ts");
+test("bulk equipment info exports are authenticated, rate-limited, and support Excel and PDF", async () => {
+  const route = await source("app/api/equipment-info/export/route.ts");
   const card = await source("app/motor-bilgi/_components/EquipmentInfoCard.tsx");
+  const page = await source("app/motor-bilgi/page.tsx");
   assert.match(route, /getCurrentUser\(/, "equipment info exports must authenticate");
   assert.match(route, /enforceApiRateLimit\(/, "equipment info exports must be rate limited");
   assert.match(route, /format !== "xlsx" && format !== "pdf"/);
   assert.match(route, /new ExcelJS\.Workbook\(/);
   assert.match(route, /new PDFDocument\(/);
-  assert.match(card, /export\?format=xlsx/);
-  assert.match(card, /export\?format=pdf/);
+  assert.match(route, /equipmentInfoCollection\(db\)\.find\(\{\}/, "export must include all equipment cards");
+  assert.match(page, /api\/equipment-info\/export\?format=xlsx/);
+  assert.match(page, /api\/equipment-info\/export\?format=pdf/);
+  assert.doesNotMatch(card, /export\?format=/, "downloads should not be attached to individual cards");
 });
 
 test("notifications endpoint requires authentication", async () => {

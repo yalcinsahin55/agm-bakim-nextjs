@@ -19,24 +19,8 @@ export default function EquipmentInfoCard({ item, isEditing, canEdit, editFields
     <div className={`bg-panel border rounded-card p-3.5 transition-all ${isEditing ? "border-teal/40" : "border-border hover:border-borderlt"}`}>
       <div className="flex items-center justify-between mb-1.5">
         <div className="text-[13.5px] font-bold text-text">{item.engine_name || "İsimsiz Motor"}</div>
-        {!isEditing && (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <a
-              href={`/api/equipment-info/${encodeURIComponent(item._id)}/export?format=xlsx`}
-              download
-              aria-label={`${item.engine_name || "Motor"} bilgi kartını Excel olarak indir`}
-              className="rounded-lg border border-teal/40 bg-teal/10 px-2 py-1 text-[10px] font-bold text-teal transition hover:bg-teal/20"
-            >Excel</a>
-            <a
-              href={`/api/equipment-info/${encodeURIComponent(item._id)}/export?format=pdf`}
-              download
-              aria-label={`${item.engine_name || "Motor"} bilgi kartını PDF olarak indir`}
-              className="rounded-lg border border-amber/40 bg-amber/10 px-2 py-1 text-[10px] font-bold text-amber transition hover:bg-amber/20"
-            >PDF</a>
-            {canEdit && (
-              <button onClick={() => onStartEdit(item)} className="rounded-lg border border-teal/40 px-2.5 py-1 text-[11px] font-bold text-teal transition hover:bg-teal/10">Düzenle</button>
-            )}
-          </div>
+        {canEdit && !isEditing && (
+          <button onClick={() => onStartEdit(item)} className="rounded-lg border border-teal/40 px-2.5 py-1 text-[11px] font-bold text-teal transition hover:bg-teal/10">Düzenle</button>
         )}
       </div>
 
