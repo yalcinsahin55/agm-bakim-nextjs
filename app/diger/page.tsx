@@ -35,6 +35,7 @@ const GROUPS: Array<{ title: string; admin?: boolean; items: Array<{ href: strin
       { href: "/motor-bilgi", icon: "engine", label: "Motor Bilgi Kartı", desc: "Kaver, filtre, eşanjör referansları" },
       { href: "/qr-etiketleri", icon: "qr", label: "QR Etiketleri", desc: "Motor veya bakım türü QR kodlarını yazdır" },
       { href: "/excel", icon: "file", label: "Excel", desc: "Çok sayfalı rapor ve içe aktarma" },
+      { href: "/gelismis-raporlar", icon: "download", label: "Gelişmiş Raporlar", desc: "Raporları filtrele, Excel veya PDF indir" },
       { href: "/rapor", icon: "file", label: "Motor Bakım Raporu", desc: "Yazdırılabilir bakım geçmişi raporu" },
       { href: "/istatistik", icon: "chart", label: "İstatistikler", desc: "Aylık bakım istatistikleri" },
       { href: "/teknisyen-raporu", icon: "users", label: "Teknisyen Raporu", desc: "Ekip performansı ve çalışma süreleri" },

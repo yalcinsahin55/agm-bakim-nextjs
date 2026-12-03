@@ -12,7 +12,7 @@ import { escapeSpreadsheetRows } from "@/lib/spreadsheetSecurity";
 import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import { addRows } from "@/lib/excel";
 import { withApiTiming } from "@/lib/performance";
-import { buildForecastExportContext, forecastExportTitle, type ForecastExportContext } from "@/lib/forecastExport";
+import { buildForecastExportContext, forecastExportTitle, validUpcomingDays, type ForecastExportContext } from "@/lib/forecastExport";
 import { loadDefaultExportLogo } from "@/lib/exportBranding";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +57,7 @@ async function createForecastExcel(context: ForecastExportContext): Promise<Resp
     { "ALAN": "Hesaplama tarihi", "DEĞER": summary.current_date },
     { "ALAN": "Hedef yıl", "DEĞER": context.targetYear || "Belirtilmedi" },
     { "ALAN": "Periyot filtresi", "DEĞER": context.periodHours ? `${context.periodHours.toLocaleString("tr-TR")} saat` : "Tümü" },
+    ...(context.upcomingDays ? [{ "ALAN": "Tahmin ufku", "DEĞER": forecastExportTitle(context) }] : []),
     { "ALAN": "Toplam satır", "DEĞER": summary.total },
     { "ALAN": "Tamamlanmamış/gecikmiş", "DEĞER": summary.overdue_count },
     { "ALAN": "Aktif tahmini plan", "DEĞER": summary.scheduled_count },
@@ -87,8 +88,10 @@ async function createForecastExcel(context: ForecastExportContext): Promise<Resp
   })));
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const suffix = context.periodHours ? `${context.periodHours}h` : context.targetYear ? String(context.targetYear) : "plan";
-  const filename = `AGM_Bakim_Tahmin_Plani_${suffix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const suffix = context.upcomingDays
+    ? `Yaklasan_Bakimlar_Onumuzdeki_${context.upcomingDays}_Gun`
+    : context.periodHours ? `${context.periodHours}h` : context.targetYear ? String(context.targetYear) : "plan";
+  const filename = `AGM_Bakim_Tahmin_Plani_${safeFilenamePart(suffix)}_${new Date().toISOString().slice(0, 10)}.xlsx`;
   return new Response(Buffer.from(buffer as ArrayBuffer), {
     status: 200,
     headers: {
@@ -111,6 +114,10 @@ async function getExcelExport(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   if (searchParams.get("forecast") === "1") {
+    const upcomingDaysParam = searchParams.get("upcoming_days");
+    if (upcomingDaysParam !== null && validUpcomingDays(upcomingDaysParam) === undefined) {
+      return Response.json({ error: "upcoming_days yalnızca 30, 60 veya 90 olabilir." }, { status: 400 });
+    }
     return createForecastExcel(await buildForecastExportContext(db, searchParams));
   }
   const engineFilter = searchParams.get("engine_id")?.trim() || null;

@@ -10,7 +10,7 @@ import { ensureAppIndexes } from "@/lib/dbIndexes";
 import { withApiTiming } from "@/lib/performance";
 import { formatMaintenanceDuration, getMaintenanceRecordDate } from "@/lib/maintenanceTime";
 import { buildMaintenanceRecordQuery } from "@/lib/reportFilterQuery";
-import { buildForecastExportContext, forecastExportTitle, type ForecastExportContext } from "@/lib/forecastExport";
+import { buildForecastExportContext, forecastExportTitle, validUpcomingDays, type ForecastExportContext } from "@/lib/forecastExport";
 import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import { loadDefaultExportLogo } from "@/lib/exportBranding";
 
@@ -119,7 +119,9 @@ async function createForecastPdf(user: { full_name?: string | null }, context: F
 
   doc.font(fontRegular).fontSize(7.5).fillColor("#6b7280").text(`Varsayım: motor günde 24 saat çalışır. Oluşturan: ${user.full_name || "AGM Bakım Merkezi"}`, left, doc.page.height - 28, { width: tableWidth, align: "left" });
   const buffer = await pdfBuffer(doc);
-  const suffix = context.periodHours ? `${context.periodHours}h` : context.targetYear ? String(context.targetYear) : "plan";
+  const suffix = context.upcomingDays
+    ? `Yaklasan_Bakimlar_Onumuzdeki_${context.upcomingDays}_Gun`
+    : context.periodHours ? `${context.periodHours}h` : context.targetYear ? String(context.targetYear) : "plan";
   const filename = `AGM_Bakim_Tahmin_Plani_${safeFilenamePart(suffix)}_${new Date().toISOString().slice(0, 10)}.pdf`;
   return new Response(new Uint8Array(buffer), {
     status: 200,
@@ -144,6 +146,10 @@ async function createPdf(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   if (searchParams.get("forecast") === "1") {
+    const upcomingDaysParam = searchParams.get("upcoming_days");
+    if (upcomingDaysParam !== null && validUpcomingDays(upcomingDaysParam) === undefined) {
+      return Response.json({ error: "upcoming_days yalnızca 30, 60 veya 90 olabilir." }, { status: 400 });
+    }
     return createForecastPdf(user, await buildForecastExportContext(db, searchParams));
   }
   const engineFilter = searchParams.get("engine_id")?.trim() || null;
