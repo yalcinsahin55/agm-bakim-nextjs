@@ -40,6 +40,18 @@ test("equipment-info endpoint requires authentication", async () => {
   assert.match(route, /getCurrentUser\(/, "equipment-info must authenticate");
 });
 
+test("equipment info card exports are authenticated, rate-limited, and support Excel and PDF", async () => {
+  const route = await source("app/api/equipment-info/[id]/export/route.ts");
+  const card = await source("app/motor-bilgi/_components/EquipmentInfoCard.tsx");
+  assert.match(route, /getCurrentUser\(/, "equipment info exports must authenticate");
+  assert.match(route, /enforceApiRateLimit\(/, "equipment info exports must be rate limited");
+  assert.match(route, /format !== "xlsx" && format !== "pdf"/);
+  assert.match(route, /new ExcelJS\.Workbook\(/);
+  assert.match(route, /new PDFDocument\(/);
+  assert.match(card, /export\?format=xlsx/);
+  assert.match(card, /export\?format=pdf/);
+});
+
 test("notifications endpoint requires authentication", async () => {
   const route = await source("app/api/notifications/route.ts");
   assert.match(route, /getCurrentUser\(/, "notifications must authenticate");
