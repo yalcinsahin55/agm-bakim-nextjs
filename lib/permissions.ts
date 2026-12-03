@@ -72,6 +72,7 @@ const VIEWER_ROUTES = [
   "/motor-bilgi",
   "/qr-etiketleri",
   "/excel",
+  "/gelismis-raporlar",
   "/rapor",
   "/istatistik",
   "/teknisyen-raporu",
