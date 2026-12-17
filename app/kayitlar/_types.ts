@@ -28,6 +28,7 @@ export interface VideoItem {
 
 export interface MaintenanceRecord {
   _id: string;
+  media_record_id?: string;
   engine_id: string;
   engine_name: string;
   type_key: string;

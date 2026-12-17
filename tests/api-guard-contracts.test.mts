@@ -67,6 +67,17 @@ test("records single read endpoint requires authentication and rate limit", asyn
   assert.match(route, /records-read-single/, "record read must use correct rate limit scope");
 });
 
+test("grouped maintenance details share media from the primary record without writing another record", async () => {
+  const route = await source("app/api/records/[id]/_lib/recordRead.ts");
+  const mediaSharing = await source("app/api/records/[id]/_lib/recordMediaSharing.ts");
+  assert.match(route, /includeMedia/);
+  assert.match(route, /\{ group_id: record\.group_id, grouped_with: null \}/);
+  assert.match(route, /shareGroupRecordMedia\(record, mediaOwner\)/);
+  assert.match(mediaSharing, /photos_b64: mediaOwner\.photos_b64 \?\? \[\]/);
+  assert.match(mediaSharing, /report_attachments: mediaOwner\.report_attachments \?\? \[\]/);
+  assert.doesNotMatch(route, /insertOne|insertMany/, "reading shared media must not create maintenance records");
+});
+
 // ─── Rate limit guards: yazma endpoint'lerinde rate limit olmalı ───
 
 test("engines POST has rate limit", async () => {

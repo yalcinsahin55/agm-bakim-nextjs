@@ -566,7 +566,8 @@ test("maintenance report attachments stay bounded, authenticated, and offline-sa
   assert.match(quickLink, /type_key/);
   assert.match(qrPage, /kamera eklemez/);
   assert.match(qrPage, /window\.print\(\)/);
-  assert.match(records, /setSelectedReportAttachment\(\{ recordId: selectedRecord\._id, attachment \}\)/);
+  assert.match(records, /setSelectedReportAttachment\(\{ recordId: selectedRecord\.media_record_id \?\? selectedRecord\._id, attachment \}\)/);
+  assert.match(records, /reportAttachmentUrl\(selectedRecord\.media_record_id \?\? selectedRecord\._id, attachmentId, download\)/);
   assert.match(recordMediaModals, /reportAttachmentUrl\(selectedReportAttachment\.recordId, selectedReportAttachment\.attachment\.id\)/);
   assert.match(recordMediaModals, /reportAttachmentUrl\(selectedReportAttachment\.recordId, selectedReportAttachment\.attachment\.id, true\)/);
   assert.match(recordMediaModals, /download=\{selectedReportAttachment\.attachment\.filename\}/);

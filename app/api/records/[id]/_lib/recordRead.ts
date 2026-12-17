@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureAppIndexes } from "@/lib/dbIndexes";
 import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import { parseRecordId, type RecordRouteContext } from "./recordDetailHelpers";
+import { shareGroupRecordMedia } from "./recordMediaSharing";
 
 export async function getRecord(req: NextRequest, { params }: RecordRouteContext) {
   const { id } = await params;
@@ -20,22 +21,35 @@ export async function getRecord(req: NextRequest, { params }: RecordRouteContext
   const recordId = parseRecordId(id);
   if (!recordId) return NextResponse.json({ error: "Geçersiz kayıt kimliği." }, { status: 400 });
   const includeMedia = req.nextUrl.searchParams.get("include_media") === "true";
-  const record = await recordsCollection(db).findOne(
+  const recordsCol = recordsCollection(db);
+  const record = await recordsCol.findOne(
     { _id: recordId },
     includeMedia ? undefined : { projection: { photos_b64: 0, videos: 0 } },
   );
   if (!record) return NextResponse.json({ error: "Kayıt bulunamadı." }, { status: 404 });
+  let responseRecord = record;
+  if (includeMedia) {
+    let mediaOwner = record;
+    if (record.group_id && typeof record.grouped_with === "string") {
+      const primaryRecord = await recordsCol.findOne(
+        { group_id: record.group_id, grouped_with: null },
+        { projection: { photos_b64: 1, photos: 1, videos: 1, report_attachments: 1 } },
+      );
+      if (primaryRecord) mediaOwner = primaryRecord;
+    }
+    responseRecord = shareGroupRecordMedia(record, mediaOwner);
+  }
   if (req.nextUrl.searchParams.get("include_group") === "true" && record.group_id) {
-    const groupTypes = await recordsCollection(db).find(
+    const groupTypes = await recordsCol.find(
       { group_id: record.group_id },
       { projection: { type_key: 1, type_label: 1 }, limit: 50 },
     ).toArray();
     return NextResponse.json({
-      ...record,
+      ...responseRecord,
       group_types: groupTypes
         .filter((item) => typeof item.type_key === "string" && typeof item.type_label === "string")
         .map((item) => ({ type_key: item.type_key, type_label: item.type_label })),
     });
   }
-  return NextResponse.json(record);
+  return NextResponse.json(responseRecord);
 }

@@ -20,6 +20,7 @@ const oilAnalysisContentSecurityPolicy = `${commonContentSecurityPolicy}; frame-
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ["exceljs", "unzipper"],
   outputFileTracingIncludes: {
     "/api/assistant/export": ["./public/fonts/**/*", "./public/yesil-global-logo.jpg"],
     "/api/export/pdf": ["./public/fonts/**/*"],

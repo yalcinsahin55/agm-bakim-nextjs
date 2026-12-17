@@ -252,10 +252,10 @@ export default function KayitlarPage() {
           isConfirming={confirmingId === selectedRecord._id}
           getPhotoSrc={(photo) => getPhotoSrc(photo)}
           getVideoSrc={(video) => getVideoSrc(video)}
-          reportAttachmentUrl={(attachmentId, download = false) => reportAttachmentUrl(selectedRecord._id, attachmentId, download)}
+          reportAttachmentUrl={(attachmentId, download = false) => reportAttachmentUrl(selectedRecord.media_record_id ?? selectedRecord._id, attachmentId, download)}
           onClose={() => setSelectedRecord(null)}
           onOpenConfirmation={() => openConfirmation(selectedRecord)}
-          onReportAttachment={(attachment) => setSelectedReportAttachment({ recordId: selectedRecord._id, attachment })}
+          onReportAttachment={(attachment) => setSelectedReportAttachment({ recordId: selectedRecord.media_record_id ?? selectedRecord._id, attachment })}
           onPhotoClick={(src) => setSelectedPhoto(src)}
           onVideoClick={(src, filename) => setSelectedVideo({ src, filename })}
         />
