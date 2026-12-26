@@ -11,6 +11,7 @@ import { buildEngineStateUpdate, canUpdateEngineStateNested, isObjectRecord, mer
 import type { MaintenanceTypeDocument } from "@/lib/dbTypes";
 import { writeAuditLog } from "@/lib/audit";
 import { MAX_SMALL_JSON_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
+import { isNonNegativeFiniteNumber } from "@/lib/inputValidation";
 
 export const dynamic = "force-dynamic";
 
@@ -40,9 +41,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ke
     ? rawBody as Record<string, unknown>
     : {};
   const label = typeof input.label === "string" ? input.label.trim() : "";
-  const default_period_hours = typeof input.default_period_hours === "number" ? input.default_period_hours : undefined;
+  const default_period_hours = input.default_period_hours;
   const apply_period_to_all = input.apply_period_to_all === true;
   const engine_states = input.engine_states;
+  if (default_period_hours !== undefined && !isNonNegativeFiniteNumber(default_period_hours)) {
+    return NextResponse.json({ error: "Varsayılan bakım aralığı negatif olmayan geçerli bir sayı olmalıdır." }, { status: 400 });
+  }
+  if (engine_states !== undefined) {
+    if (!isObjectRecord(engine_states)) return NextResponse.json({ error: "Motor bakım değerleri geçersiz." }, { status: 400 });
+    for (const [engineId, rawState] of Object.entries(engine_states)) {
+      if (!isSafeMongoPathSegment(engineId)) continue;
+      if (!isObjectRecord(rawState)) return NextResponse.json({ error: "Motor bakım değerleri geçersiz." }, { status: 400 });
+      if (["period_hours", "last_maintenance_hour"].some((field) => rawState[field] !== undefined && !isNonNegativeFiniteNumber(rawState[field]))) {
+        return NextResponse.json({ error: "Motor saati ve bakım aralığı negatif olmayan geçerli sayılar olmalıdır." }, { status: 400 });
+      }
+    }
+  }
   const remove_engine_ids = input.remove_engine_ids;
   const work_domains = input.work_domains;
   const allow_electromechanical_support = input.allow_electromechanical_support;

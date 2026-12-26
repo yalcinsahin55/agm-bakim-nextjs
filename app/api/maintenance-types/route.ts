@@ -10,6 +10,7 @@ import type { MaintenanceTypeDocument } from "@/lib/dbTypes";
 import { isSafeMongoPathSegment } from "@/lib/mongoSecurity";
 import { writeAuditLog } from "@/lib/audit";
 import { MAX_SMALL_JSON_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
+import { isNonNegativeFiniteNumber } from "@/lib/inputValidation";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,23 @@ export async function POST(req: NextRequest) {
     const default_period_hours = input.default_period_hours;
     const apply_to_all = input.apply_to_all === true;
     const engine_states = input.engine_states;
+    if (default_period_hours !== undefined && !isNonNegativeFiniteNumber(default_period_hours)) {
+      return NextResponse.json({ error: "Varsayılan bakım aralığı negatif olmayan geçerli bir sayı olmalıdır." }, { status: 400 });
+    }
+    if (engine_states !== undefined) {
+      if (typeof engine_states !== "object" || engine_states === null || Array.isArray(engine_states)) {
+        return NextResponse.json({ error: "Motor bakım değerleri geçersiz." }, { status: 400 });
+      }
+      for (const rawState of Object.values(engine_states as Record<string, unknown>)) {
+        if (typeof rawState !== "object" || rawState === null || Array.isArray(rawState)) {
+          return NextResponse.json({ error: "Motor bakım değerleri geçersiz." }, { status: 400 });
+        }
+        const state = rawState as Record<string, unknown>;
+        if (["last_maintenance_hour", "period_hours"].some((field) => state[field] !== undefined && !isNonNegativeFiniteNumber(state[field]))) {
+          return NextResponse.json({ error: "Motor saati ve bakım aralığı negatif olmayan geçerli sayılar olmalıdır." }, { status: 400 });
+        }
+      }
+    }
     const work_domains = input.work_domains;
     const allow_electromechanical_support = input.allow_electromechanical_support;
     const allow_electromechanical_responsible = input.allow_electromechanical_responsible;

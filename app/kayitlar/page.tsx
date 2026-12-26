@@ -33,6 +33,7 @@ export default function KayitlarPage() {
     page,
     totalPages,
     loading,
+    loadError,
     engineFilter,
     setEngineFilter,
     typeFilter,
@@ -193,8 +194,9 @@ export default function KayitlarPage() {
           }}
         />
 
-        <div className="sr-only" aria-live="polite">{records.length === 0 ? "Kayıt bulunamadı." : `${records.length} kayıt gösteriliyor.`}</div>
-        {records.length === 0 ? (
+        <div className="sr-only" aria-live="polite">{loadError || (records.length === 0 ? "Kayıt bulunamadı." : `${records.length} kayıt gösteriliyor.`)}</div>
+        {loadError && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-red/30 bg-red/10 p-3 text-xs text-red"><span>{loadError} Görünen kayıtlar varsa önceki başarılı yüklemeden olabilir.</span><button type="button" onClick={() => void load(page)} className="min-h-10 rounded-control border border-red/40 px-3 font-bold">Tekrar dene</button></div>}
+        {records.length === 0 && loadError ? null : records.length === 0 ? (
           <EmptyState icon="records" title="Kayıt bulunamadı" description="Arama veya filtreleri değiştirerek bakım geçmişini yeniden keşfedin." action={(search || engineFilter !== "Tümü" || typeFilter !== "Tümü" || confirmationFilter !== "all") ? <button type="button" onClick={() => { setSearch(""); setEngineFilter("Tümü"); setTypeFilter("Tümü"); setConfirmationFilter("all"); }} className="ui-button ui-button-secondary">Filtreleri temizle</button> : undefined} />
         ) : (
           <>

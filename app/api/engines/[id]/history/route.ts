@@ -11,6 +11,7 @@ import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import type { EngineDocument } from "@/lib/dbTypes";
 import { compareEngineHistoryEntries, readEngineHistory, replaceEngineHistory } from "@/lib/engineHistory";
 import { MAX_SMALL_JSON_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
+import { isNonNegativeFiniteNumber } from "@/lib/inputValidation";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +37,7 @@ function isValidHistoryEntry(value: unknown): value is HistoryEntry {
     entry &&
       typeof entry.date === "string" &&
       !Number.isNaN(new Date(entry.date).getTime()) &&
-      typeof entry.hours === "number" &&
-      Number.isFinite(entry.hours) &&
+      isNonNegativeFiniteNumber(entry.hours) &&
       (entry.load_kw === undefined || (typeof entry.load_kw === "number" && Number.isFinite(entry.load_kw))),
   );
 }
