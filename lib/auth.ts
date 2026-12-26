@@ -32,23 +32,26 @@ function normalizeSessionVersion(value: unknown): number {
 export interface VerifiedSession {
   userId: string;
   sessionVersion?: number;
+  sessionId?: string;
 }
 
-export async function createSessionToken(userId: string, sessionVersion = 0): Promise<string> {
-  return new SignJWT({ sub: userId, session_version: normalizeSessionVersion(sessionVersion) })
+export async function createSessionToken(userId: string, sessionVersion = 0, sessionId?: string): Promise<string> {
+  const jwt = new SignJWT({ sub: userId, session_version: normalizeSessionVersion(sessionVersion) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("30d")
-    .sign(JWT_SECRET);
+    .setExpirationTime("30d");
+  if (sessionId) jwt.setJti(sessionId);
+  return jwt.sign(JWT_SECRET);
 }
 
 export async function verifySessionTokenDetails(token: string): Promise<VerifiedSession | null> {
   try {
     const { payload } = await jwtVerify(token, JWT_SECRET);
     if (typeof payload.sub !== "string") return null;
-    if (payload.session_version === undefined) return { userId: payload.sub };
+    const sessionId = typeof payload.jti === "string" ? payload.jti : undefined;
+    if (payload.session_version === undefined) return { userId: payload.sub, ...(sessionId ? { sessionId } : {}) };
     if (typeof payload.session_version !== "number" || !Number.isInteger(payload.session_version) || payload.session_version < 0) return null;
-    return { userId: payload.sub, sessionVersion: payload.session_version };
+    return { userId: payload.sub, sessionVersion: payload.session_version, ...(sessionId ? { sessionId } : {}) };
   } catch {
     return null;
   }

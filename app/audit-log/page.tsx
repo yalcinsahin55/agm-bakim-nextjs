@@ -23,6 +23,19 @@ interface AuditItem {
   after?: Record<string, unknown> | null;
 }
 
+interface SessionItem {
+  _id: string;
+  user_name: string;
+  user_role: string;
+  started_at: string;
+  last_seen_at: string;
+  ended_at?: string | null;
+  duration_seconds: number;
+  status: "active" | "inactive" | "ended";
+  estimated: boolean;
+  end_reason?: string | null;
+}
+
 interface AuditFilters {
   q: string;
   action: string;
@@ -39,6 +52,7 @@ const actionLabels: Record<string, string> = {
   update: "Güncelleme",
   delete: "Silme",
   login: "Giriş",
+  menu_view: "Menü ziyareti",
   export: "Dışa aktarma",
   upload: "Yükleme",
 };
@@ -51,6 +65,7 @@ const entityLabels: Record<string, string> = {
   pressure_reading: "Karter basıncı",
   equipment_info: "Motor bilgi kartı",
   user: "Kullanıcı",
+  menu: "Menü",
   backup: "Yedekleme",
 };
 
@@ -80,12 +95,23 @@ function actionClass(action: string): string {
   if (action === "delete") return "border-red/30 bg-red/10 text-red";
   if (action === "create") return "border-green/30 bg-green/10 text-green";
   if (action === "login") return "border-teal/30 bg-teal/10 text-teal";
+  if (action === "menu_view") return "border-teal/30 bg-teal/10 text-teal";
   return "border-amber/30 bg-amber/10 text-amber";
 }
 
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Tarih bilinmiyor" : date.toLocaleString("tr-TR");
+}
+
+function formatDuration(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds || 0));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const remainingSeconds = safeSeconds % 60;
+  if (hours > 0) return `${hours} sa ${minutes} dk`;
+  if (minutes > 0) return `${minutes} dk ${remainingSeconds} sn`;
+  return `${remainingSeconds} sn`;
 }
 
 function formatValue(value: unknown): string {
@@ -112,10 +138,18 @@ export default function AuditLogPage() {
   const [draftFilters, setDraftFilters] = useState<AuditFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AuditFilters>(EMPTY_FILTERS);
   const [selected, setSelected] = useState<AuditItem | null>(null);
+  const [tab, setTab] = useState<"events" | "sessions">("events");
+  const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsRefreshing, setSessionsRefreshing] = useState(false);
+  const [sessionsError, setSessionsError] = useState("");
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsTotal, setSessionsTotal] = useState(0);
+  const [sessionsTotalPages, setSessionsTotalPages] = useState(1);
 
   const activeFilterCount = useMemo(
-    () => Object.values(filters).filter(Boolean).length,
-    [filters],
+    () => (tab === "sessions" ? [filters.q, filters.from, filters.to] : Object.values(filters)).filter(Boolean).length,
+    [filters, tab],
   );
   const passwordResetFilterActive = filters.q === PASSWORD_RESET_SEARCH
     && filters.action === "update"
@@ -162,11 +196,54 @@ export default function AuditLogPage() {
     }
   }
 
+  async function loadSessions(nextPage = sessionsPage, options: { silent?: boolean } = {}) {
+    if (options.silent) setSessionsRefreshing(true);
+    else setSessionsLoading(true);
+    setSessionsError("");
+    const params = new URLSearchParams({ page: String(nextPage), page_size: String(PAGE_SIZE) });
+    if (filters.q) params.set("q", filters.q);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+    try {
+      const response = await fetch(`/api/user-sessions?${params.toString()}`, { signal });
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (response.status === 403) {
+        router.push("/dashboard");
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Oturum geçmişi yüklenemedi.");
+      setSessions(Array.isArray(data.items) ? data.items : []);
+      setSessionsPage(Number(data.page) || nextPage);
+      setSessionsTotal(Number(data.total) || 0);
+      setSessionsTotalPages(Number(data.totalPages) || 1);
+    } catch (loadError) {
+      if (loadError instanceof DOMException && loadError.name === "AbortError") return;
+      const message = loadError instanceof Error ? loadError.message : "Oturum geçmişi yüklenemedi.";
+      setSessionsError(message);
+      if (options.silent) toast.error(message);
+    } finally {
+      if (!signal.aborted) {
+        setSessionsLoading(false);
+        setSessionsRefreshing(false);
+      }
+    }
+  }
+
   useEffect(() => {
     load(1, filters);
     // Filtre değiştiğinde sayfa başa alınır; load intentionally uses the snapshot above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, signal]);
+
+  useEffect(() => {
+    if (tab === "sessions") loadSessions(sessionsPage);
+    // Oturum listesi yalnızca sekme görünürken yüklenir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, sessionsPage, filters, signal]);
 
   async function openDetails(item: AuditItem) {
     try {
@@ -188,18 +265,29 @@ export default function AuditLogPage() {
     };
     setFilters(normalized);
     setPage(1);
+    setSessionsPage(1);
   }
 
   function clearFilters() {
     setDraftFilters(EMPTY_FILTERS);
     setFilters(EMPTY_FILTERS);
     setPage(1);
+    setSessionsPage(1);
   }
 
   function applyPasswordResetFilter() {
     setDraftFilters(PASSWORD_RESET_FILTERS);
     setFilters(PASSWORD_RESET_FILTERS);
     setPage(1);
+    setSessionsPage(1);
+  }
+
+  function applyMenuViewFilter() {
+    const menuFilters = { ...draftFilters, q: draftFilters.q.trim(), action: "menu_view", entity: "menu" };
+    setDraftFilters(menuFilters);
+    setFilters(menuFilters);
+    setPage(1);
+    setSessionsPage(1);
   }
 
   function updateDraft(field: keyof AuditFilters, value: string) {
@@ -222,32 +310,36 @@ export default function AuditLogPage() {
 
   return (
     <div>
-      <TopBar title="İşlem Geçmişi" subtitle="Yönetici denetim kaydı" />
+      <TopBar title="İşlem Geçmişi" subtitle="Kullanıcı etkinliği ve oturum denetimi" />
       <main className="px-4 py-4 pb-28">
         <section className="mb-3 rounded-card border border-border bg-panel p-3.5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[13px] font-extrabold text-text">Denetim merkezi</div>
-              <p className="mt-1 text-[10.5px] leading-relaxed text-faint">Kullanıcı ve veri değişikliklerini tarih, işlem veya kayıt türüne göre inceleyin.</p>
+              <p className="mt-1 text-[10.5px] leading-relaxed text-faint">Kullanıcıların yaptığı işlemleri, açtığı menüleri ve oturum sürelerini inceleyin.</p>
             </div>
             <button
               type="button"
-              onClick={() => load(page, filters, { silent: true })}
-              disabled={refreshing}
+              onClick={() => tab === "sessions" ? loadSessions(sessionsPage, { silent: true }) : load(page, filters, { silent: true })}
+              disabled={tab === "sessions" ? sessionsRefreshing : refreshing}
               className="flex-shrink-0 rounded-lg border border-teal/30 px-2.5 py-2 text-[10.5px] font-bold text-teal transition hover:bg-teal/10 disabled:opacity-50"
             >
-              {refreshing ? "Yenileniyor..." : "↻ Yenile"}
+              {(tab === "sessions" ? sessionsRefreshing : refreshing) ? "Yenileniyor..." : "↻ Yenile"}
             </button>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-control border border-border bg-panel2 px-3 py-2.5">
               <div className="text-[9px] font-bold uppercase tracking-wide text-faint">Toplam kayıt</div>
-              <div className="mt-0.5 font-mono text-lg font-bold text-amber">{total.toLocaleString("tr-TR")}</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-amber">{(tab === "sessions" ? sessionsTotal : total).toLocaleString("tr-TR")}</div>
             </div>
             <div className="rounded-control border border-border bg-panel2 px-3 py-2.5">
               <div className="text-[9px] font-bold uppercase tracking-wide text-faint">Aktif filtre</div>
               <div className="mt-0.5 font-mono text-lg font-bold text-teal">{activeFilterCount}</div>
             </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-control bg-panel2 p-1">
+            <button type="button" onClick={() => setTab("events")} className={`rounded-lg px-3 py-2 text-[11px] font-bold transition ${tab === "events" ? "bg-teal/15 text-teal" : "text-muted hover:text-text"}`}>İşlem ve menü kayıtları</button>
+            <button type="button" onClick={() => setTab("sessions")} className={`rounded-lg px-3 py-2 text-[11px] font-bold transition ${tab === "sessions" ? "bg-teal/15 text-teal" : "text-muted hover:text-text"}`}>Oturumlar</button>
           </div>
         </section>
 
@@ -258,7 +350,7 @@ export default function AuditLogPage() {
               <button type="button" onClick={clearFilters} className="text-[10px] font-bold text-muted hover:text-amber">Temizle</button>
             )}
           </div>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          {tab === "events" && <div className="mb-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={applyPasswordResetFilter}
@@ -266,17 +358,18 @@ export default function AuditLogPage() {
             >
               Şifre sıfırlama kayıtları
             </button>
+            <button type="button" onClick={applyMenuViewFilter} className="rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-bold text-muted transition hover:border-teal/40 hover:text-teal">Menü kullanım kayıtları</button>
             {passwordResetFilterActive && <span className="text-[10px] text-faint">Yönetici parola sıfırlamaları · kullanıcı güncellemesi</span>}
-          </div>
+          </div>}
           <div className="flex flex-col gap-2">
             <input
               value={draftFilters.q}
               onChange={(event) => updateDraft("q", event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter") applyFilters(); }}
-              placeholder="Kullanıcı, açıklama veya kayıt ID ara..."
+              placeholder={tab === "sessions" ? "Kullanıcı ara..." : "Kullanıcı, açıklama veya kayıt ID ara..."}
               className="rounded-control border border-border bg-panel2 px-3 py-2.5 text-sm outline-none transition focus:border-teal focus:ring-2 focus:ring-teal/20"
             />
-            <div className="grid grid-cols-2 gap-2">
+            {tab === "events" && <div className="grid grid-cols-2 gap-2">
               <select value={draftFilters.action} onChange={(event) => updateDraft("action", event.target.value)} className="rounded-control border border-border bg-panel2 px-2.5 py-2.5 text-[12px] outline-none focus:border-teal">
                 <option value="">Tüm işlemler</option>
                 {Object.entries(actionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -285,7 +378,7 @@ export default function AuditLogPage() {
                 <option value="">Tüm kayıt türleri</option>
                 {Object.entries(entityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
-            </div>
+            </div>}
             <div className="grid grid-cols-2 gap-2">
               <label className="text-[10px] font-bold text-faint">Başlangıç
                 <input type="date" value={draftFilters.from} onChange={(event) => updateDraft("from", event.target.value)} className="mt-1 w-full rounded-control border border-border bg-panel2 px-2.5 py-2.5 text-[12px] font-normal text-text outline-none focus:border-teal" />
@@ -300,14 +393,70 @@ export default function AuditLogPage() {
           </div>
         </section>
 
-        {error && (
+        {tab === "events" && error && (
           <section className="mb-3 rounded-control border border-red/30 bg-red/10 px-3 py-3 text-[11px] text-red">
             <div>{error}</div>
             <button type="button" onClick={() => load(page, filters, { silent: true })} className="mt-2 rounded-lg border border-red/30 px-2.5 py-1.5 font-bold">Tekrar dene</button>
           </section>
         )}
 
-        <section className="flex flex-col gap-2">
+        {tab === "sessions" && sessionsError && (
+          <section className="mb-3 rounded-control border border-red/30 bg-red/10 px-3 py-3 text-[11px] text-red">
+            <div>{sessionsError}</div>
+            <button type="button" onClick={() => loadSessions(sessionsPage, { silent: true })} className="mt-2 rounded-lg border border-red/30 px-2.5 py-1.5 font-bold">Tekrar dene</button>
+          </section>
+        )}
+
+        {tab === "sessions" && (
+          <>
+            {sessionsLoading && sessions.length === 0 && <Skeleton className="h-24 rounded-card" />}
+            <section className="flex flex-col gap-2">
+              {sessions.length === 0 && !sessionsLoading ? (
+                <div className="rounded-card border border-border bg-panel p-8 text-center text-muted">
+                  <AppIcon name="database" size={30} className="mx-auto mb-2 text-faint" />
+                  <div className="text-sm font-bold">Oturum kaydı bulunamadı</div>
+                  <div className="mt-1 text-[11px] text-faint">Yeni oturumlar bu özellik etkinleştirildikten sonra kaydedilir.</div>
+                </div>
+              ) : sessions.map((session) => (
+                <article key={session._id} className="rounded-card border border-border bg-panel p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="break-words text-[13px] font-bold text-text">{session.user_name || "Bilinmeyen kullanıcı"}</div>
+                      <div className="mt-1 text-[10.5px] text-muted">{roleLabels[session.user_role] || session.user_role}</div>
+                    </div>
+                    <span className={`flex-shrink-0 rounded-full border px-2 py-1 text-[9.5px] font-extrabold ${session.status === "active" ? "border-green/30 bg-green/10 text-green" : session.status === "ended" ? "border-border text-muted" : "border-amber/30 bg-amber/10 text-amber"}`}>
+                      {session.status === "active" ? "Bağlı" : session.status === "ended" ? "Çıkış yaptı" : "Bağlantı kesildi"}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+                    <div className="rounded-control border border-border bg-panel2 p-2">
+                      <div className="text-faint">Giriş zamanı</div>
+                      <div className="mt-1 font-semibold text-muted">{formatDate(session.started_at)}</div>
+                    </div>
+                    <div className="rounded-control border border-border bg-panel2 p-2">
+                      <div className="text-faint">{session.status === "ended" ? "Çıkış zamanı" : "Son görülme"}</div>
+                      <div className="mt-1 font-semibold text-muted">{formatDate(session.ended_at || session.last_seen_at)}</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between rounded-control border border-teal/20 bg-teal/5 px-3 py-2">
+                    <span className="text-[10px] font-bold text-muted">Sistemde kalma süresi</span>
+                    <span className="font-mono text-[12px] font-extrabold text-teal">{session.estimated ? "≈ " : ""}{formatDuration(session.duration_seconds)}</span>
+                  </div>
+                </article>
+              ))}
+            </section>
+            {sessionsTotalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between rounded-control border border-border bg-panel p-2">
+                <button type="button" onClick={() => setSessionsPage((current) => Math.max(1, current - 1))} disabled={sessionsPage <= 1 || sessionsLoading} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold text-muted transition disabled:opacity-40">← Önceki</button>
+                <span className="text-[11px] text-faint">{sessionsPage} / {sessionsTotalPages}</span>
+                <button type="button" onClick={() => setSessionsPage((current) => Math.min(sessionsTotalPages, current + 1))} disabled={sessionsPage >= sessionsTotalPages || sessionsLoading} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold text-muted transition disabled:opacity-40">Sonraki →</button>
+              </div>
+            )}
+            <p className="mt-2 text-[10px] leading-relaxed text-faint">Çıkış düğmesi kullanıldığında süre net kaydedilir. Tarayıcı kapanır veya bağlantı kesilirse süre, son etkinlik sinyaline göre yaklaşık gösterilir.</p>
+          </>
+        )}
+
+        {tab === "events" && <section className="flex flex-col gap-2">
           {items.length === 0 ? (
             <div className="rounded-card border border-border bg-panel p-8 text-center text-muted">
               <AppIcon name="database" size={30} className="mx-auto mb-2 text-faint" />
@@ -347,9 +496,9 @@ export default function AuditLogPage() {
             </article>
             );
           })}
-        </section>
+        </section>}
 
-        {totalPages > 1 && (
+        {tab === "events" && totalPages > 1 && (
           <div className="mt-4 flex items-center justify-between rounded-control border border-border bg-panel p-2">
             <button type="button" onClick={() => load(page - 1, filters)} disabled={page <= 1 || loading} className="rounded-lg border border-border px-3 py-2 text-[11px] font-bold text-muted transition disabled:opacity-40">← Önceki</button>
             <span className="text-[11px] text-faint">{page} / {totalPages}</span>

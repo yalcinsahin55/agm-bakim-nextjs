@@ -11,6 +11,8 @@ import { normalizeTechnicianPermissions, normalizeTechnicianType } from "@/lib/t
 import { withApiTiming } from "@/lib/performance";
 import { writeAuditLog } from "@/lib/audit";
 import { MAX_AUTH_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
+import { randomUUID } from "node:crypto";
+import { isActivityAuditEnabled, startUserSession } from "@/lib/userSessions";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +71,15 @@ async function postLogin(req: NextRequest) {
       console.error("Giriş audit kaydı yazılamadı:", auditError instanceof Error ? auditError.name : "UnknownError");
     }
 
-    const token = await createSessionToken(user._id, user.session_version);
+    const sessionId = isActivityAuditEnabled() ? randomUUID() : undefined;
+    if (sessionId) {
+      try {
+        await startUserSession(db, user, sessionId);
+      } catch (sessionError) {
+        console.error("Oturum kaydı yazılamadı:", sessionError instanceof Error ? sessionError.name : "UnknownError");
+      }
+    }
+    const token = await createSessionToken(user._id, user.session_version, sessionId);
     const isTechnician = user.role === "teknisyen" || user.role === "planlamaci";
     const technician_type = isTechnician ? normalizeTechnicianType(user.technician_type) : undefined;
     const technicianPermissions = isTechnician ? normalizeTechnicianPermissions(user, technician_type ?? "mekanik") : undefined;

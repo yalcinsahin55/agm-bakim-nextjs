@@ -10,6 +10,7 @@ import type {
   OilAnalysisDocument,
   PressureReadingDocument,
   PushSubscriptionDocument,
+  UserSessionDocument,
   UserDocument,
   VideoChunkDocument,
 } from "@/lib/dbTypes";
@@ -52,6 +53,10 @@ export function notificationsCollection(db: Db): Collection<NotificationDocument
 
 export function auditLogsCollection(db: Db): Collection<AuditLogDocument> {
   return db.collection<AuditLogDocument>("audit_logs");
+}
+
+export function userSessionsCollection(db: Db): Collection<UserSessionDocument> {
+  return db.collection<UserSessionDocument>("user_sessions");
 }
 
 export function pushSubscriptionsCollection(db: Db): Collection<PushSubscriptionDocument> {

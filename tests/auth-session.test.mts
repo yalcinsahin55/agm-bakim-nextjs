@@ -15,3 +15,12 @@ test("session token defaults to version zero for legacy-compatible issuance", as
   const token = await createSessionToken("legacy-user");
   assert.deepEqual(await verifySessionTokenDetails(token), { userId: "legacy-user", sessionVersion: 0 });
 });
+
+test("session token carries an optional tracked session identifier", async () => {
+  const token = await createSessionToken("user-456", 2, "session-test-123");
+  assert.deepEqual(await verifySessionTokenDetails(token), {
+    userId: "user-456",
+    sessionVersion: 2,
+    sessionId: "session-test-123",
+  });
+});
