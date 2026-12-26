@@ -5,7 +5,7 @@ import { ensureAppIndexes } from "@/lib/dbIndexes";
 import { auditLogsCollection } from "@/lib/dbCollections";
 import { getCurrentRequestId } from "@/lib/performance";
 
-export type AuditAction = "create" | "update" | "delete" | "login" | "export" | "upload";
+export type AuditAction = "create" | "update" | "delete" | "login" | "export" | "upload" | "menu_view";
 
 export interface AuditInput {
   user: Pick<User, "_id" | "full_name" | "role">;

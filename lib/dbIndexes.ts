@@ -58,6 +58,7 @@ export function ensureAppIndexes(db: Db): Promise<void> {
     const records = db.collection("maintenance_records");
     const notifications = db.collection("notifications");
     const auditLogs = db.collection("audit_logs");
+    const userSessions = db.collection("user_sessions");
     const users = db.collection("users");
     const pushSubscriptions = db.collection("push_subscriptions");
     const videoChunks = db.collection("video_chunks");
@@ -108,6 +109,9 @@ export function ensureAppIndexes(db: Db): Promise<void> {
       createIndexSafely(auditLogs, { action: 1, created_at: -1 }),
       createIndexSafely(auditLogs, { entity: 1, created_at: -1 }),
       createIndexSafely(auditLogs, { entity: 1, entity_id: 1, created_at: -1 }),
+      createIndexSafely(userSessions, { session_id: 1 }, { unique: true, name: "user_sessions_session_id_unique" }),
+      createIndexSafely(userSessions, { user_id: 1, started_at: -1 }, { name: "user_sessions_user_started_at" }),
+      createIndexSafely(userSessions, { last_seen_at: -1 }, { name: "user_sessions_last_seen_at" }),
       createIndexSafely(users, { phone_normalized: 1 }, { unique: true, sparse: true, name: "users_phone_normalized_unique" }),
       createIndexSafely(users, { stable_id: 1 }, { unique: true, sparse: true, name: "users_stable_id_unique" }),
       createIndexSafely(engines, { stable_id: 1 }, { unique: true, sparse: true, name: "engines_stable_id_unique" }),

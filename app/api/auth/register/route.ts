@@ -11,6 +11,7 @@ import { ensureAppIndexes } from "@/lib/dbIndexes";
 import { withApiTiming } from "@/lib/performance";
 import { MAX_AUTH_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
 import { isMongoDuplicateKeyError } from "@/lib/mongoSecurity";
+import { isActivityAuditEnabled, startUserSession } from "@/lib/userSessions";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,15 @@ async function postRegister(req: NextRequest) {
       password_hash: passwordHash, role: "yonetici", active: true, approved: true, bootstrap_key: "first-user", created_at: new Date(),
     });
 
-    const token = await createSessionToken(id);
+    const sessionId = isActivityAuditEnabled() ? randomUUID() : undefined;
+    if (sessionId) {
+      try {
+        await startUserSession(db, { _id: id, full_name: full_name.trim(), role: "yonetici" }, sessionId);
+      } catch (sessionError) {
+        console.error("Oturum kaydı yazılamadı:", sessionError instanceof Error ? sessionError.name : "UnknownError");
+      }
+    }
+    const token = await createSessionToken(id, 0, sessionId);
     const res = NextResponse.json({ ok: true, user: { id, full_name, phone: normalizedPhone, email: normalizedEmail, role: "yonetici" } });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

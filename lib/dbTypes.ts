@@ -13,7 +13,7 @@ import type {
 } from "@/lib/types";
 
 export type MongoId = string | ObjectId;
-export type AuditAction = "create" | "update" | "delete" | "login" | "export" | "upload";
+export type AuditAction = "create" | "update" | "delete" | "login" | "export" | "upload" | "menu_view";
 
 export type UserDocument = User;
 export type EngineDocument = Engine & {
@@ -77,6 +77,19 @@ export interface AuditLogDocument {
   before?: unknown;
   after?: unknown;
   created_at: Date | string;
+}
+
+export interface UserSessionDocument {
+  _id?: MongoId;
+  session_id: string;
+  user_id: string;
+  user_name: string;
+  user_role: Role;
+  started_at: Date | string;
+  last_seen_at: Date | string;
+  ended_at?: Date | string | null;
+  duration_seconds?: number;
+  end_reason?: "logout";
 }
 
 export interface PushSubscriptionDocument {

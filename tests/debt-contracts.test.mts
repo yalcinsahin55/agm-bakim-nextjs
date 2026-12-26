@@ -388,7 +388,7 @@ test("session identity stays stable across phone changes", async () => {
   const userUpdate = await source("app/api/users/[id]/route.ts");
   const root = await source("app/page.tsx");
   assert.match(login, /phone_normalized/);
-  assert.match(login, /createSessionToken\(user\._id, user\.session_version\)/);
+  assert.match(login, /createSessionToken\(user\._id, user\.session_version, sessionId\)/);
   assert.match(auth, /findOne\(\{ _id: session.userId \}\)/);
   assert.match(auth, /verifySessionTokenDetails/);
   assert.match(auth, /session_version/);
