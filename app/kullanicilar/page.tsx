@@ -112,7 +112,7 @@ export default function KullanicilarPage() {
     }
   }
 
-  async function updateUser(id: string, patch: Record<string, unknown>) {
+  async function updateUser(id: string, patch: Record<string, unknown>): Promise<boolean> {
     const loadingToast = toast.loading("Güncelleniyor...");
     try {
       const res = await fetch(`/api/users/${id}`, {
@@ -122,14 +122,16 @@ export default function KullanicilarPage() {
         const data = await res.json().catch(() => ({}));
         toast.dismiss(loadingToast);
         toast.error(data.error || "Kullanıcı güncellenemedi.");
-        return;
+        return false;
       }
       toast.dismiss(loadingToast);
       toast.success("Kullanıcı güncellendi! ");
       load();
+      return true;
     } catch {
       toast.dismiss(loadingToast);
       toast.error("Sunucu hatası.");
+      return false;
     }
   }
 
@@ -139,9 +141,10 @@ export default function KullanicilarPage() {
   }
 
   async function saveUserName(u: UserRow): Promise<void> {
-    await updateUser(u.id, { full_name: editingFullName });
-    setEditingUserId(null);
-    setEditingFullName("");
+    if (await updateUser(u.id, { full_name: editingFullName })) {
+      setEditingUserId(null);
+      setEditingFullName("");
+    }
   }
 
   async function resetUserPassword(u: UserRow): Promise<void> {

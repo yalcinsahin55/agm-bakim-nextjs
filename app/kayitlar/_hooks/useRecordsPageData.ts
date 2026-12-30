@@ -15,6 +15,7 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
   const searchParams = useSearchParams();
   const requestControllerRef = useRef<AbortController | null>(null);
   const referenceDataLoadedRef = useRef(false);
+  const skipUrlSyncRef = useRef(false);
   const [engines, setEngines] = useState<Engine[]>([]);
   const [types, setTypes] = useState<MaintenanceType[]>([]);
   const [technicians, setTechnicians] = useState<TechnicianReference[]>([]);
@@ -24,6 +25,7 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
   const [totalPages, setTotalPages] = useState(1);
   const [mediaLoadingId, setMediaLoadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [engineFilter, setEngineFilter] = useState("Tümü");
   const [typeFilter, setTypeFilter] = useState("Tümü");
   const [search, setSearch] = useState("");
@@ -36,6 +38,7 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
     requestControllerRef.current?.abort();
     const requestController = new AbortController();
     requestControllerRef.current = requestController;
+    setLoadError(null);
     const params = new URLSearchParams({ page: String(requestedPage), page_size: "25" });
     if (engineFilter !== "Tümü") params.set("engine_id", engineFilter);
     if (typeFilter !== "Tümü") params.set("type_label", typeFilter);
@@ -62,8 +65,16 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
     try {
       const recRes = await recordRequest;
       if (recRes.status === 401) { requestController.abort(); router.push("/login"); return; }
+      if (!recRes.ok) {
+        setLoadError(`Bakım kayıtları yüklenemedi (HTTP ${recRes.status}).`);
+        return;
+      }
       const recordData = await recRes.json();
       if (requestController.signal.aborted) return;
+      if (!recordData || !Array.isArray(recordData.records)) {
+        setLoadError("Bakım kayıtları sunucudan beklenen biçimde alınamadı.");
+        return;
+      }
       setRecords(recordData.records || []);
       setTotal(recordData.total || 0);
       setPage(recordData.page || requestedPage);
@@ -80,7 +91,7 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      throw error;
+      setLoadError("Bakım kayıtları yüklenirken bağlantı hatası oluştu. Lütfen tekrar deneyin.");
     } finally {
       if (requestControllerRef.current === requestController) {
         requestControllerRef.current = null;
@@ -91,6 +102,7 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
 
   useEffect(() => {
     const value = (key: string) => searchParams.get(key) || "";
+    skipUrlSyncRef.current = true;
     setSearch(value("search"));
     setEngineFilter(searchParams.get("engine_id") || "Tümü");
     setTypeFilter(searchParams.get("type_label") || "Tümü");
@@ -101,6 +113,10 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
   }, [searchParams]);
 
   useEffect(() => {
+    if (skipUrlSyncRef.current) {
+      skipUrlSyncRef.current = false;
+      return;
+    }
     const next = new URLSearchParams();
     if (search.trim()) next.set("search", search.trim());
     if (engineFilter !== "Tümü") next.set("engine_id", engineFilter);
@@ -127,5 +143,5 @@ export function useRecordsPageData(user: RecordsPageUser | null | undefined) {
     return [...groups.entries()].map(([key, groupRecords]) => ({ key, label: maintenanceDayLabel(key), records: groupRecords }));
   }, [records]);
 
-  return { engines, sortedEngines, types, typeLabels, technicians, records, setRecords, total, page, totalPages, loading, engineFilter, setEngineFilter, typeFilter, setTypeFilter, search, setSearch, confirmationFilter, setConfirmationFilter, technicianFilter, setTechnicianFilter, fromDate, setFromDate, toDate, setToDate, mediaLoadingId, setMediaLoadingId, recordGroups, load };
+  return { engines, sortedEngines, types, typeLabels, technicians, records, setRecords, total, page, totalPages, loading, loadError, engineFilter, setEngineFilter, typeFilter, setTypeFilter, search, setSearch, confirmationFilter, setConfirmationFilter, technicianFilter, setTechnicianFilter, fromDate, setFromDate, toDate, setToDate, mediaLoadingId, setMediaLoadingId, recordGroups, load };
 }
