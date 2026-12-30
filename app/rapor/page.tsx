@@ -18,6 +18,7 @@ const INFO_FIELDS = [
   ["esanjor_tipi", "Eşanjör Tipi"],
   ["dungs", "Dungs"],
   ["radyator_tipi", "Radyatör Tipi"],
+  ["alternator_tipi", "Alternatör Tipi"],
 ] as const;
 
 type InfoKey = typeof INFO_FIELDS[number][0];

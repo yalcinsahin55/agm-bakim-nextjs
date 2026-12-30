@@ -15,7 +15,7 @@ function normalizeName(name: unknown): string {
   return String(name).trim().replace(/-/g, " ").replace(/\s+/g, " ");
 }
 
-type EquipmentInfoField = "kaver_tipi" | "hava_filtresi" | "krankcase" | "esanjor_tipi" | "dungs" | "radyator_tipi" | "not";
+type EquipmentInfoField = "kaver_tipi" | "hava_filtresi" | "krankcase" | "esanjor_tipi" | "dungs" | "radyator_tipi" | "alternator_tipi" | "not";
 
 type EquipmentInfoImport = { engine_name: string } & Partial<Record<EquipmentInfoField, string | null>>;
 
@@ -26,6 +26,8 @@ const COLUMN_MAP: Record<string, EquipmentInfoField> = {
   "EŞANJÖR TİPİ": "esanjor_tipi",
   "DUNGS": "dungs",
   "RADYATÖR TİPİ": "radyator_tipi",
+  "ALTERNATÖR TIPI": "alternator_tipi",
+  "ALTERNATÖR TİPİ": "alternator_tipi",
   "NOT": "not",
 };
 

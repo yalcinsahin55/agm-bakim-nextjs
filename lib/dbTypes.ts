@@ -123,6 +123,7 @@ export interface EquipmentInfoDocumentWithFields {
   esanjor_tipi?: string | null;
   dungs?: string | null;
   radyator_tipi?: string | null;
+  alternator_tipi?: string | null;
   not?: string | null;
 }
 
