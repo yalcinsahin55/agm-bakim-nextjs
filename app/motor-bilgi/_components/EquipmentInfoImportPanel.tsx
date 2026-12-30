@@ -10,7 +10,7 @@ interface EquipmentInfoImportPanelProps {
 export default function EquipmentInfoImportPanel({ importFile, importing, onFileChange, onPreview, onImport, preview }: EquipmentInfoImportPanelProps) {
   return (
     <div className="bg-panel border border-teal/40 rounded-card p-3.5 mb-4 animate-fade-in">
-      <p className="text-[11.5px] text-muted mb-2 leading-relaxed"><b className="text-teal">Motor No, Kaver Tipi, Hava Filtresi, Krankcase, Eşanjör Tipi, Dungs, Radyatör Tipi, Not</b> sütunlarını içeren bir dosya yükleyin.</p>
+      <p className="text-[11.5px] text-muted mb-2 leading-relaxed"><b className="text-teal">Motor No, Kaver Tipi, Hava Filtresi, Krankcase, Eşanjör Tipi, Dungs, Radyatör Tipi, Alternatör Tipi, Not</b> sütunlarını içeren bir dosya yükleyin.</p>
       <label className="flex items-center gap-2 border-2 border-dashed border-borderlt rounded-control px-3 py-3 text-[12px] text-muted cursor-pointer mb-2 hover:border-amber hover:bg-amber/5 transition">
         <span className="text-[11px] font-bold text-teal" aria-hidden="true">XLSX</span>
         <span className="flex-1 truncate">{importFile ? importFile.name : "Excel dosyası seç (.xlsx)"}</span>

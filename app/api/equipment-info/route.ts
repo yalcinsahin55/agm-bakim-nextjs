@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const rateLimited = await enforceApiRateLimit(req, "equipment-info-list", 120, 10 * 60 * 1000, user._id);
     if (rateLimited) return rateLimited;
     const items = await equipmentInfoCollection(db).find({}, {
-      projection: { _id: 1, stable_id: 1, engine_name: 1, kaver_tipi: 1, hava_filtresi: 1, krankcase: 1, esanjor_tipi: 1, dungs: 1, radyator_tipi: 1, not: 1 },
+      projection: { _id: 1, stable_id: 1, engine_name: 1, kaver_tipi: 1, hava_filtresi: 1, krankcase: 1, esanjor_tipi: 1, dungs: 1, radyator_tipi: 1, alternator_tipi: 1, not: 1 },
     }).toArray();
     return NextResponse.json(items);
   } catch (error) {
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const body = bodyResult.value;
-    const { engine_name, kaver_tipi, hava_filtresi, krankcase, esanjor_tipi, dungs, radyator_tipi, not: noteField } =
+    const { engine_name, kaver_tipi, hava_filtresi, krankcase, esanjor_tipi, dungs, radyator_tipi, alternator_tipi, not: noteField } =
       typeof body === "object" && body !== null && !Array.isArray(body)
         ? body as Record<string, unknown>
         : {};
@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
       _id: name, stable_id: randomUUID(), engine_name: name,
       kaver_tipi: optionalText(kaver_tipi), hava_filtresi: optionalText(hava_filtresi), krankcase: optionalText(krankcase),
       esanjor_tipi: optionalText(esanjor_tipi), dungs: optionalText(dungs), radyator_tipi: optionalText(radyator_tipi),
+      alternator_tipi: optionalText(alternator_tipi),
       not: optionalText(noteField),
     };
     await col.insertOne(doc);

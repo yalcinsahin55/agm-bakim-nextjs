@@ -170,6 +170,7 @@ export interface EquipmentInfo {
   esanjor_tipi?: string;
   dungs?: string;
   radyator_tipi?: string;
+  alternator_tipi?: string;
   not?: string;
 }
 

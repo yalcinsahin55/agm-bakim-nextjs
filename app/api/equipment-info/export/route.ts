@@ -14,7 +14,7 @@ import { withApiTiming } from "@/lib/performance";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-type FieldKey = "kaver_tipi" | "hava_filtresi" | "krankcase" | "esanjor_tipi" | "dungs" | "radyator_tipi" | "not";
+type FieldKey = "kaver_tipi" | "hava_filtresi" | "krankcase" | "esanjor_tipi" | "dungs" | "radyator_tipi" | "alternator_tipi" | "not";
 const FIELDS: Array<[FieldKey, string]> = [
   ["kaver_tipi", "Kaver Tipi"],
   ["hava_filtresi", "Hava Filtresi"],
@@ -22,6 +22,7 @@ const FIELDS: Array<[FieldKey, string]> = [
   ["esanjor_tipi", "Eşanjör Tipi"],
   ["dungs", "Dungs"],
   ["radyator_tipi", "Radyatör Tipi"],
+  ["alternator_tipi", "Alternatör Tipi"],
   ["not", "Not"],
 ];
 
@@ -141,7 +142,7 @@ async function exportEquipmentInfo(req: NextRequest): Promise<Response> {
     }
 
     const cards = await equipmentInfoCollection(db).find({}, {
-      projection: { _id: 1, engine_name: 1, kaver_tipi: 1, hava_filtresi: 1, krankcase: 1, esanjor_tipi: 1, dungs: 1, radyator_tipi: 1, not: 1 },
+      projection: { _id: 1, engine_name: 1, kaver_tipi: 1, hava_filtresi: 1, krankcase: 1, esanjor_tipi: 1, dungs: 1, radyator_tipi: 1, alternator_tipi: 1, not: 1 },
     }).toArray() as EquipmentCard[];
     cards.sort((leftCard, rightCard) => engineSortKey(leftCard.engine_name || leftCard._id) - engineSortKey(rightCard.engine_name || rightCard._id));
     if (cards.length === 0) return NextResponse.json({ error: "İndirilecek motor bilgi kartı bulunamadı." }, { status: 404 });
