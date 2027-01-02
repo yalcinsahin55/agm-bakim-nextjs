@@ -9,6 +9,7 @@ export type ServerPanelEngine = {
   name: string;
   hours: number;
   load_kw?: number;
+  forecast_daily_hours?: number;
   latest_excel_snapshot?: { date: string; hours: number } | null;
   excel_snapshots?: Array<{ date: string; hours: number }>;
 };
@@ -50,7 +51,7 @@ export async function getOrBuildMaintenancePanelServerPayload(db: Db, now = Date
 
   const [engines, types] = await Promise.all([
     enginesCollection(db).find({}, {
-      projection: { _id: 1, name: 1, hours: 1, load_kw: 1, history: 1 },
+      projection: { _id: 1, name: 1, hours: 1, load_kw: 1, forecast_daily_hours: 1, history: 1 },
     }).toArray(),
     maintenanceTypesCollection(db).find({ is_deleted: { $ne: true } }, {
       projection: { _id: 1, key: 1, label: 1, default_period_hours: 1, engine_scope: 1, work_domains: 1, allow_electromechanical_support: 1, allow_electromechanical_responsible: 1, engine_states: 1 },
@@ -72,6 +73,7 @@ export async function getOrBuildMaintenancePanelServerPayload(db: Db, now = Date
     name: engine.name,
     hours: engine.hours,
     load_kw: engine.load_kw,
+    forecast_daily_hours: engine.forecast_daily_hours,
     latest_excel_snapshot: snapshotsByEngine.get(String(engine._id))?.at(-1) || latestExcelHourSnapshot(engine.history),
     excel_snapshots: snapshotsByEngine.get(String(engine._id)) || (Array.isArray(engine.history) ? engine.history : [])
       .filter((entry) => entry.source === "excel" && Number.isFinite(Number(entry.hours)) && Number.isFinite(new Date(entry.date).getTime()))

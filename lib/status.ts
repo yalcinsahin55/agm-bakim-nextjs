@@ -1,4 +1,5 @@
 import type { Engine, MaintenanceType, EngineState } from "./types";
+import { effectiveForecastDailyEngineHours } from "./forecastMath.ts";
 
 export const KRITIK_ESIK = 100;
 export const YAKLASIYOR_ESIK = 250;
@@ -58,6 +59,7 @@ export interface PanelItem {
   period: number;
   remaining: number;
   status: StatusKey;
+  forecast_daily_hours?: number;
 }
 
 function normalizeEngineLookupKey(value: string): string {
@@ -119,6 +121,7 @@ export function buildItems(engines: Engine[], types: MaintenanceType[]): PanelIt
         period,
         remaining,
         status: statusFor(remaining),
+        forecast_daily_hours: effectiveForecastDailyEngineHours(engine.forecast_daily_hours),
       });
     });
   });

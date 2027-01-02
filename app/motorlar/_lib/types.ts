@@ -3,6 +3,7 @@ export interface MotorEngine {
   name: string;
   hours?: number;
   load_kw?: number;
+  forecast_daily_hours?: number;
   updated_at?: string | Date;
   maintenance_count?: number;
 }

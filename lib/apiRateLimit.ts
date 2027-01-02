@@ -1,53 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getClientIp } from "@/lib/rate-limit";
-import { checkDistributedRateLimit, checkDistributedRateLimitBatch, type RateLimitFailureMode } from "@/lib/redisRateLimit";
-
-const FAIL_CLOSED_SCOPES = new Set([
-  "login-ip-v2",
-  "login-identifier-v2",
-  "register",
-  "seed",
-  "backup-restore",
-  "blob-upload",
-  "blob-upload-legacy",
-  "video-upload",
-  "import-hours",
-  "import-pressure-readings",
-  "import-equipment-info",
-  "export-excel",
-  "export-pdf",
-  "records-create",
-  "records-update",
-  "records-delete",
-  "maintenance-type-create",
-  "maintenance-type-change",
-  "push-subscribe",
-  "push-unsubscribe",
-  "assistant",
-  "user-list",
-  "user-create",
-  "user-update",
-  "user-deactivate",
-  "user-password-reset",
-  "password-change-ip",
-  "password-change-user",
-  "engine-create",
-  "engine-hours-update",
-  "engine-history-update",
-  "equipment-info-create",
-  "equipment-info-update",
-  "oil-analysis-create",
-  "oil-analysis-delete",
-  "pressure-reading-create",
-  "pressure-reading-delete",
-  "record-confirm",
-  "audit-log-read",
-]);
-
-function getFailureMode(scope: string): RateLimitFailureMode {
-  return FAIL_CLOSED_SCOPES.has(scope) ? "fail-closed" : "local-fallback";
-}
+import { checkDistributedRateLimit, checkDistributedRateLimitBatch } from "@/lib/redisRateLimit";
+import { getRateLimitFailureMode } from "@/lib/rateLimitPolicy";
 
 function retryAfterSeconds(resetAt: number, fallbackMs: number): number {
   const remainingMs = resetAt - Date.now();
@@ -64,7 +19,7 @@ export async function enforceApiRateLimit(
   const identifier = identity?.trim() || getClientIp(req);
   const result = await checkDistributedRateLimit(
     { scope, identifier, limit, windowMs },
-    getFailureMode(scope),
+    getRateLimitFailureMode(scope),
   );
 
   if (result.infrastructureFailure) {

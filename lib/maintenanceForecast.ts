@@ -17,6 +17,7 @@ export interface MaintenanceForecastRow {
   period_hours: number;
   remaining_hours: number;
   overdue_hours: number;
+  forecast_daily_hours: number;
   status: PanelItem["status"];
   status_label: string;
   estimated_date: string;
@@ -45,7 +46,7 @@ export interface MaintenanceForecastSummary {
   before_target_year_count: number;
   target_year_count: number;
   grouped_by_period: Array<{ period_hours: number; count: number }>;
-  assumptions: { daily_engine_hours: number; formula: string };
+  assumptions: { daily_engine_hours: number | null; formula: string };
 }
 
 function normalizeLabel(value: string): string {
@@ -78,9 +79,10 @@ export function dateKeyLabel(value: string): string {
   return Number.isFinite(date.getTime()) ? date.toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" }) : value;
 }
 
-export function estimatedMaintenanceDateKey(remainingHours: number, now = new Date()): string {
+export function estimatedMaintenanceDateKey(remainingHours: number, now = new Date(), dailyEngineHours = FORECAST_DAILY_ENGINE_HOURS): string | null {
   const estimatedDate = new Date(`${turkeyDateKey(now)}T00:00:00.000Z`);
-  const estimatedDays = forecastDaysFromRemainingHours(remainingHours);
+  const estimatedDays = forecastDaysFromRemainingHours(remainingHours, dailyEngineHours);
+  if (estimatedDays === null) return null;
   estimatedDate.setUTCDate(estimatedDate.getUTCDate() + estimatedDays);
   return estimatedDate.toISOString().slice(0, 10);
 }
@@ -102,8 +104,10 @@ export function buildMaintenanceForecastRows(
     .filter((item) => !typeLabel || normalizeLabel(item.type_label) === typeLabel)
     .filter((item) => periodHours === undefined || Math.round(item.period) === periodHours)
     .filter((item) => !excludedLabels.has(normalizeLabel(item.type_label)))
+    .filter((item) => (item.forecast_daily_hours ?? FORECAST_DAILY_ENGINE_HOURS) > 0)
     .map((item: PanelItem): MaintenanceForecastRow => {
-      const estimatedDate = estimatedMaintenanceDateKey(item.remaining, now);
+      const dailyEngineHours = item.forecast_daily_hours ?? FORECAST_DAILY_ENGINE_HOURS;
+      const estimatedDate = estimatedMaintenanceDateKey(item.remaining, now, dailyEngineHours)!;
       const forecastYear = Number(estimatedDate.slice(0, 4));
       const overdue = item.remaining <= 0;
       return {
@@ -116,6 +120,7 @@ export function buildMaintenanceForecastRows(
         period_hours: Math.round(item.period),
         remaining_hours: Math.round(item.remaining),
         overdue_hours: Math.max(0, Math.round(Math.abs(item.remaining))),
+        forecast_daily_hours: dailyEngineHours,
         status: item.status,
         status_label: STATUS_LABELS[item.status],
         estimated_date: estimatedDate,
@@ -140,6 +145,7 @@ export function summarizeMaintenanceForecast(rows: MaintenanceForecastRow[], tar
     groups[key].count += 1;
     return groups;
   }, {})).sort((a, b) => a.period_hours - b.period_hours);
+  const dailyEngineHours = [...new Set(rows.map((item) => item.forecast_daily_hours))];
   const currentDate = turkeyDateKey();
   return {
     current_date: currentDate,
@@ -152,6 +158,9 @@ export function summarizeMaintenanceForecast(rows: MaintenanceForecastRow[], tar
     before_target_year_count: beforeTargetYearCount,
     target_year_count: targetYearCount,
     grouped_by_period: grouped,
-    assumptions: { daily_engine_hours: FORECAST_DAILY_ENGINE_HOURS, formula: "kalan_motor_saati / 24 = yaklaşık gün" },
+    assumptions: {
+      daily_engine_hours: dailyEngineHours.length === 1 ? dailyEngineHours[0] : dailyEngineHours.length === 0 ? FORECAST_DAILY_ENGINE_HOURS : null,
+      formula: "kalan motor saati / motorun günlük tahmin saati = yaklaşık takvim günü",
+    },
   };
 }

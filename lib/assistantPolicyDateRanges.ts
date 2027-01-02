@@ -1,4 +1,5 @@
 import type { AssistantDateRange } from "./assistantPolicyTypes.ts";
+import { turkeyDateKey } from "./turkeyCalendar.ts";
 
 const TURKISH_MONTHS: Record<string, number> = {
   ocak: 1, şubat: 2, mart: 3, nisan: 4, mayıs: 5, haziran: 6,
@@ -20,9 +21,7 @@ function shiftDateKey(value: string, days: number): string {
 }
 
 export function currentTurkeyDateKey(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-  return dateKey(Number(values.year), Number(values.month), Number(values.day)) || new Date().toISOString().slice(0, 10);
+  return turkeyDateKey();
 }
 
 function dateRange(from: string, to = from): AssistantDateRange {

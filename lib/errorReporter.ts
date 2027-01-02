@@ -1,87 +1,113 @@
 "use client";
 
-/**
- * Client-side hata yakalama ve raporlama katmanı.
- *
- * Window error ve unhandled promise rejection olaylarını yakalar,
- * structured JSON olarak console'a yazar. Vercel bu logları otomatik
- * toplar. İleride SENTRY_DSN tanımlanırsa aynı noktadan Sentry'ye
- * de gönderim yapılabilir.
- *
- * Kullanım:
- *   app/layout.tsx içinde bir kez çağır:
- *   import { initErrorReporter } from "@/lib/errorReporter";
- *   initErrorReporter();
- */
+import { sanitizeClientErrorText } from "@/lib/clientErrorPrivacy";
 
+type ErrorEventType = "window_error" | "unhandled_rejection" | "manual_report";
 type ErrorEventPayload = {
-  type: "window_error" | "unhandled_rejection" | "manual_report";
+  type: ErrorEventType;
   message: string;
-  filename?: string;
-  lineno?: number;
-  colno?: number;
   stack?: string;
-  timestamp: string;
-  url: string;
+  line?: number;
+  column?: number;
 };
 
-function safeString(value: unknown, maxLen = 500): string {
-  if (typeof value === "string") return value.slice(0, maxLen);
-  if (value instanceof Error) return (value.message || value.name).slice(0, maxLen);
+let initialized = false;
+let fallbackInProgress = false;
+
+function safeErrorMessage(value: unknown): string {
+  if (typeof value === "string") return sanitizeClientErrorText(value, 240) || "Client error";
+  if (value instanceof Error) {
+    return sanitizeClientErrorText(value.message || value.name, 240) || "Client error";
+  }
+  if (value === null || ["number", "boolean", "bigint"].includes(typeof value)) {
+    return sanitizeClientErrorText(String(value), 240) || "Client error";
+  }
+  // Avoid serializing arbitrary rejection objects that can contain private data or getters.
+  return "Non-Error rejection";
+}
+
+function safeStack(value: unknown): string | undefined {
+  if (!(value instanceof Error) || typeof value.stack !== "string") return undefined;
+  const sanitized = sanitizeClientErrorText(value.stack, 1_200);
+  return sanitized || undefined;
+}
+
+function safeFallback(): void {
+  if (fallbackInProgress) return;
+  fallbackInProgress = true;
   try {
-    return JSON.stringify(value).slice(0, maxLen);
+    // Constant-only warning: never recurse through reportError or include raw input.
+    console.warn("[client-error] report delivery failed");
   } catch {
-    return String(value).slice(0, maxLen);
+    // Reporting must never interfere with application error handling.
+  } finally {
+    fallbackInProgress = false;
   }
 }
 
 function report(payload: ErrorEventPayload): void {
-  if (process.env.NODE_ENV !== "production") {
-    console.error("[client-error]", payload);
-  } else {
-    // Production'da Vercel bu logları otomatik toplar
-    console.error(JSON.stringify({ ...payload, source: "client-error" }));
+  try {
+    if (typeof window === "undefined" || typeof fetch !== "function") return;
+    const body = {
+      type: payload.type,
+      message: sanitizeClientErrorText(payload.message, 240) || "Client error",
+      ...(payload.stack ? { stack: sanitizeClientErrorText(payload.stack, 1_200) } : {}),
+      ...(Number.isSafeInteger(payload.line) && payload.line! >= 0 ? { line: payload.line } : {}),
+      ...(Number.isSafeInteger(payload.column) && payload.column! >= 0 ? { column: payload.column } : {}),
+    };
+    void fetch("/api/client-errors", {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => safeFallback());
+  } catch {
+    safeFallback();
   }
 }
 
+/** Install lightweight global error and unhandled-rejection reporting once. */
 export function initErrorReporter(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || initialized) return;
+  initialized = true;
 
   window.addEventListener("error", (event: ErrorEvent) => {
-    report({
-      type: "window_error",
-      message: safeString(event.message),
-      filename: event.filename?.slice(0, 200),
-      lineno: event.lineno,
-      colno: event.colno,
-      stack: event.error instanceof Error ? event.error.stack?.slice(0, 1000) : undefined,
-      timestamp: new Date().toISOString(),
-      url: window.location.href,
-    });
+    try {
+      report({
+        type: "window_error",
+        message: safeErrorMessage(event.message),
+        stack: safeStack(event.error),
+        line: event.lineno,
+        column: event.colno,
+      });
+    } catch {
+      safeFallback();
+    }
   });
 
   window.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
-    report({
-      type: "unhandled_rejection",
-      message: safeString(event.reason),
-      stack: event.reason instanceof Error ? event.reason.stack?.slice(0, 1000) : undefined,
-      timestamp: new Date().toISOString(),
-      url: window.location.href,
-    });
+    try {
+      report({
+        type: "unhandled_rejection",
+        message: safeErrorMessage(event.reason),
+        stack: safeStack(event.reason),
+      });
+    } catch {
+      safeFallback();
+    }
   });
 }
 
-/**
- * Manuel hata raporlama — catch bloklarından çağrılabilir.
- * İleride Sentry entegrasyonu buradan eklenecek.
- */
-export function reportError(error: unknown, context?: string): void {
-  report({
-    type: "manual_report",
-    message: safeString(error),
-    stack: error instanceof Error ? error.stack?.slice(0, 1000) : undefined,
-    timestamp: new Date().toISOString(),
-    url: typeof window !== "undefined" ? window.location.href : "",
-    ...(context ? { filename: context.slice(0, 200) } : {}),
-  });
+/** Report a handled error without sending caller context or page location. */
+export function reportError(error: unknown, _context?: string): void {
+  try {
+    report({
+      type: "manual_report",
+      message: safeErrorMessage(error),
+      stack: safeStack(error),
+    });
+  } catch {
+    safeFallback();
+  }
 }

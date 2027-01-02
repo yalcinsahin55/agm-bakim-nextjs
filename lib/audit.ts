@@ -30,7 +30,9 @@ function compact(value: unknown): unknown {
 }
 
 export async function writeAuditLog(db: Db, input: AuditInput): Promise<void> {
-  await ensureAppIndexes(db);
+  // Transaction callers must bootstrap indexes before starting the transaction;
+  // MongoDB cannot create indexes as part of a transaction.
+  if (!input.session) await ensureAppIndexes(db);
   const collection = auditLogsCollection(db);
   await collection.insertOne({
     user_id: input.user._id,

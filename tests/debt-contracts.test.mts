@@ -588,7 +588,7 @@ test("assistant engine history and maintenance health expose filtered reports an
   const maintenanceTools = await source("lib/assistant/maintenanceTools.ts");
   const technicianTools = await source("lib/assistant/technicianTools.ts");
   const assistantShared = await source("lib/assistant/shared.ts");
-  const assistantPage = await source("app/asistan/page.tsx");
+  const assistantConversation = await source("app/asistan/_components/AssistantConversation.tsx");
   const assistantDetails = await source("components/AssistantResultDetails.tsx");
   const assistantDomainDetails = await source("components/AssistantDomainResults.tsx");
   const assistantRecordDetails = await source("components/AssistantRecordResults.tsx");
@@ -606,7 +606,7 @@ test("assistant engine history and maintenance health expose filtered reports an
   assert.match(maintenanceTools, /buildRecordMatch\(db, query\)/);
   assert.match(assistantShared, /mapWithConcurrency/);
   assert.match(technicianTools, /mapWithConcurrency\(resultRows\.slice\(0, 12\), 4/);
-  assert.match(assistantPage, /AssistantResultDetails/);
+  assert.match(assistantConversation, /AssistantResultDetails/);
   assert.match(assistantDetails, /AssistantDomainResults/);
   assert.match(assistantDetails, /AssistantRecordResults/);
   assert.match(assistantDomainDetails, /Son bakımdan beri motor çalışması/);

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { getRateLimitFailureMode } from "../lib/rateLimitPolicy.ts";
 
 function readProjectFile(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), "utf8");
@@ -48,10 +49,9 @@ test("admin password reset is manager-only, rate-limited, audited, and session-r
 });
 
 test("password rate limits fail closed when distributed protection is unavailable", () => {
-  const source = readProjectFile("lib/apiRateLimit.ts");
-  assert.match(source, /"user-password-reset"/);
-  assert.match(source, /"password-change-ip"/);
-  assert.match(source, /"password-change-user"/);
+  assert.equal(getRateLimitFailureMode("user-password-reset"), "fail-closed");
+  assert.equal(getRateLimitFailureMode("password-change-ip"), "fail-closed");
+  assert.equal(getRateLimitFailureMode("password-change-user"), "fail-closed");
 });
 
 test("account UI exposes self change and manager reset without displaying stored secrets", () => {

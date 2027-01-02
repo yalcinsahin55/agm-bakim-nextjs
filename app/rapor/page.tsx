@@ -9,6 +9,7 @@ import Skeleton from "@/components/Skeleton";
 import { engineSortKey } from "@/lib/status";
 import { ApiFetchError, cachedFetch } from "@/lib/apiCache";
 import { formatMaintenanceDuration, getMaintenanceRecordDate } from "@/lib/maintenanceTime";
+import { turkeyMonthKey } from "@/lib/turkeyCalendar";
 import AppIcon from "@/components/ui/AppIcon";
 
 const INFO_FIELDS = [
@@ -91,7 +92,7 @@ export default function RaporPage() {
   const [reportTruncated, setReportTruncated] = useState(false);
   const [engineId, setEngineId] = useState("");
   const [reportScope, setReportScope] = useState<"all" | "month">("all");
-  const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [reportMonth, setReportMonth] = useState(() => turkeyMonthKey());
   const [loading, setLoading] = useState(true);
   const [loadingRecords, setLoadingRecords] = useState(false);
   const reportControllerRef = useRef<AbortController | null>(null);

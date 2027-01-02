@@ -39,8 +39,8 @@ async function createForecastPdf(user: { full_name?: string | null }, context: F
   const { regular: fontRegular, bold: fontBold } = getPdfFontPaths();
   const doc = new PDFDocument({ size: "A4", margins: { top: 36, bottom: 36, left: 30, right: 30 }, font: fontRegular, autoFirstPage: true });
   const left = doc.page.margins.left;
-  const columnWidths = [58, 86, 55, 55, 48, 56, 70, 65];
-  const columnLabels = ["Motor", "Bakım Türü", "Periyot", "Motor Saati", "Son Bakım", "Kalan/Gecikme", "Tahmini Tarih", "Durum"];
+  const columnWidths = [55, 80, 50, 50, 45, 52, 46, 60, 55];
+  const columnLabels = ["Motor", "Bakım Türü", "Periyot", "Motor Saati", "Son Bakım", "Kalan/Gecikme", "Sa/Gün", "Tahmini Tarih", "Durum"];
   const tableWidth = columnWidths.reduce((sum, width) => sum + width, 0);
   const title = forecastExportTitle(context);
   const excluded = context.excludedTypeLabels.length ? context.excludedTypeLabels.join(", ") : "Yok";
@@ -111,13 +111,14 @@ async function createForecastPdf(user: { full_name?: string | null }, context: F
         row.current_hours.toLocaleString("tr-TR"),
         row.last_maintenance_hours.toLocaleString("tr-TR"),
         remaining,
+        row.forecast_daily_hours.toLocaleString("tr-TR"),
         row.category === "overdue" ? "—" : row.estimated_date_label,
         category,
       ], index % 2 === 1);
     });
   }
 
-  doc.font(fontRegular).fontSize(7.5).fillColor("#6b7280").text(`Varsayım: motor günde 24 saat çalışır. Oluşturan: ${user.full_name || "AGM Bakım Merkezi"}`, left, doc.page.height - 28, { width: tableWidth, align: "left" });
+  doc.font(fontRegular).fontSize(7.5).fillColor("#6b7280").text(`Varsayım: satırdaki günlük saat oranı kullanılır; ayar yoksa 24 sa/gün. Oluşturan: ${user.full_name || "AGM Bakım Merkezi"}`, left, doc.page.height - 28, { width: tableWidth, align: "left" });
   const buffer = await pdfBuffer(doc);
   const suffix = context.upcomingDays
     ? `Yaklasan_Bakimlar_Onumuzdeki_${context.upcomingDays}_Gun`

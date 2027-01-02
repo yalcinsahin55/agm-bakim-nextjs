@@ -15,6 +15,7 @@ import HistoryRecordList from "./_components/HistoryRecordList";
 import HistorySummaryPanel from "./_components/HistorySummaryPanel";
 import type { Engine, HistoryEntry, HistoryResponse, HistorySummary } from "./_lib/types";
 import { HISTORY_PAGE_SIZE } from "./_lib/types";
+import { calculateDailyAverage } from "./_lib/dailyAverage";
 
 export default function SaatGecmisiPage() {
   const router = useRouter();
@@ -85,8 +86,7 @@ export default function SaatGecmisiPage() {
   const spanMs = firstHistory && lastHistory
     ? new Date(lastHistory.date).getTime() - new Date(firstHistory.date).getTime()
     : 0;
-  const spanDaysPrecise = firstHistory && lastHistory ? Math.max(spanMs / 86400000, 1 / 24) : 0;
-  const avgPerDay = firstHistory && lastHistory ? Math.min(totalDelta / spanDaysPrecise, 24) : 0;
+  const dailyAverage = firstHistory && lastHistory ? calculateDailyAverage(totalDelta, spanMs) : { observed: 0, displayed: 0 };
 
   const canEdit = user?.role === "yonetici";
 
@@ -193,7 +193,10 @@ export default function SaatGecmisiPage() {
             <HistorySummaryPanel
               history={history}
               totalDelta={totalDelta}
-              avgPerDay={avgPerDay}
+              avgPerDay={dailyAverage.displayed}
+              observedAvgPerDay={dailyAverage.observed}
+              firstReading={firstHistory}
+              lastReading={lastHistory}
               historyTotal={historyTotal}
               hasLoadData={hasLoadData}
             />

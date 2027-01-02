@@ -12,6 +12,7 @@ import { withApiTiming } from "@/lib/performance";
 import { maintenanceDateCandidateMatch } from "@/lib/maintenanceDateQuery";
 import { sortTechnicianSummary } from "@/lib/technicianSummary";
 import { analyticsWorkRange } from "@/lib/analyticsPeriods";
+import { shiftMonthKey, turkeyDateStart, turkeyMonthKey } from "@/lib/turkeyCalendar";
 
 export const dynamic = "force-dynamic";
 
@@ -79,8 +80,10 @@ async function getAnalyticsSummary(req: NextRequest) {
   if (cached) analyticsCache.delete(cacheKey);
   const now = new Date();
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const currentMonth = turkeyMonthKey(now);
+  const monthStart = turkeyDateStart(`${currentMonth}-01`) || new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const previousMonthKey = shiftMonthKey(currentMonth, -1);
+  const previousMonth = previousMonthKey ? turkeyDateStart(`${previousMonthKey}-01`) || monthStart : monthStart;
   const engineSince = enginePeriod === "month"
     ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
     : enginePeriod === "3months"
@@ -98,10 +101,9 @@ async function getAnalyticsSummary(req: NextRequest) {
     return [
       ...(candidate ? [{ $match: candidate }] : []),
       normalizeMaintenanceDateStage,
-      ...(from || to ? [{ $match: { maintenance_date: { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } } }] : []),
+      ...(from || to ? [{ $match: { maintenance_date: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } }] : []),
     ];
   };
-  const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   const workRange = reportScope === "technician-report" && !explicitWorkPeriod
     ? analyticsWorkRange(now, workPeriod, { month: workPeriod === "month" ? currentMonth : selectedMonth, weekStart: selectedWeekStart, from: selectedFrom, to: selectedTo })
     : analyticsWorkRange(now, workPeriod, { month: selectedMonth, weekStart: selectedWeekStart, from: selectedFrom, to: selectedTo });
