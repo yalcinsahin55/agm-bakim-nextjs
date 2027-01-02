@@ -90,16 +90,19 @@ async function patchEngine(req: NextRequest, context: RouteContext) {
       const nextName = input.name ?? engine.name;
       const nextHours = input.hours ?? engine.hours;
       const nextLoad = input.load_kw ?? engine.load_kw;
+      const nextForecastDailyHours = input.forecast_daily_hours ?? engine.forecast_daily_hours;
       const nameChanged = nextName !== engine.name;
       const hoursChanged = nextHours !== engine.hours;
       const loadChanged = nextLoad !== engine.load_kw;
-      if (!nameChanged && !hoursChanged && !loadChanged) return NextResponse.json({ ok: true, engine });
+      const forecastDailyHoursChanged = input.forecast_daily_hours !== undefined && input.forecast_daily_hours !== engine.forecast_daily_hours;
+      if (!nameChanged && !hoursChanged && !loadChanged && !forecastDailyHoursChanged) return NextResponse.json({ ok: true, engine });
 
       const now = new Date();
       const set: Partial<EngineDocument> = { updated_at: now };
       if (nameChanged) set.name = nextName;
       if (hoursChanged) set.hours = nextHours;
       if (loadChanged) set.load_kw = nextLoad;
+      if (forecastDailyHoursChanged) set.forecast_daily_hours = nextForecastDailyHours;
 
       let correction: { date: string; hours: number; load_kw: number; source: "manual" } | undefined;
       if (hoursChanged || loadChanged) {
@@ -135,8 +138,8 @@ async function patchEngine(req: NextRequest, context: RouteContext) {
         entity: "engine",
         entityId: id,
         summary: `${engine.name} motor bilgileri güncellendi${nameChanged ? ` (${engine.name} → ${nextName})` : ""}`,
-        before: { name: engine.name, hours: engine.hours, load_kw: engine.load_kw },
-        after: { name: updated.name, hours: updated.hours, load_kw: updated.load_kw },
+        before: { name: engine.name, hours: engine.hours, load_kw: engine.load_kw, ...(engine.forecast_daily_hours !== undefined ? { forecast_daily_hours: engine.forecast_daily_hours } : {}) },
+        after: { name: updated.name, hours: updated.hours, load_kw: updated.load_kw, ...(updated.forecast_daily_hours !== undefined ? { forecast_daily_hours: updated.forecast_daily_hours } : {}) },
         session: options.session,
       });
       return NextResponse.json({ ok: true, engine: updated });

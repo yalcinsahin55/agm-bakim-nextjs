@@ -35,6 +35,7 @@ export default function MotorlarPage() {
   const [editName, setEditName] = useState("");
   const [editHours, setEditHours] = useState("");
   const [editLoad, setEditLoad] = useState("");
+  const [editForecastDailyHours, setEditForecastDailyHours] = useState("24");
   const [savingEdit, setSavingEdit] = useState(false);
   const [newName, setNewName] = useState("");
   const [newHours, setNewHours] = useState("");
@@ -217,6 +218,7 @@ export default function MotorlarPage() {
     setEditName(engine.name);
     setEditHours(String(engine.hours ?? 0));
     setEditLoad(String(engine.load_kw ?? 0));
+    setEditForecastDailyHours(String(engine.forecast_daily_hours ?? 24));
   }
 
   async function saveEngineChanges(event: React.FormEvent<HTMLFormElement>) {
@@ -224,8 +226,9 @@ export default function MotorlarPage() {
     if (!editingEngine) return;
     const hours = Number(editHours);
     const loadKw = Number(editLoad);
-    if (!editName.trim() || !Number.isFinite(hours) || hours < 0 || !Number.isFinite(loadKw) || loadKw < 0) {
-      toast.error("Motor adı, saati ve yükü geçerli olmalıdır.");
+    const forecastDailyHours = Number(editForecastDailyHours);
+    if (!editName.trim() || !Number.isFinite(hours) || hours < 0 || !Number.isFinite(loadKw) || loadKw < 0 || !Number.isFinite(forecastDailyHours) || forecastDailyHours < 0 || forecastDailyHours > 24) {
+      toast.error("Motor adı, saati, yükü ve günlük tahmin saati geçerli olmalıdır (günlük tahmin 0–24 saat). ");
       return;
     }
 
@@ -234,7 +237,7 @@ export default function MotorlarPage() {
       const response = await fetch(`/api/engines/${encodeURIComponent(editingEngine._id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: editName, hours, load_kw: loadKw }),
+        body: JSON.stringify({ name: editName, hours, load_kw: loadKw, forecast_daily_hours: forecastDailyHours }),
       });
       const data = await response.json() as { error?: string };
       if (!response.ok) {
@@ -243,7 +246,7 @@ export default function MotorlarPage() {
       }
       toast.success("Motor bilgileri güncellendi.");
       setEditingEngine(null);
-      if (qrEngine?._id === editingEngine._id) setQrEngine({ ...editingEngine, name: editName.trim(), hours, load_kw: loadKw });
+      if (qrEngine?._id === editingEngine._id) setQrEngine({ ...editingEngine, name: editName.trim(), hours, load_kw: loadKw, forecast_daily_hours: forecastDailyHours });
       void reload();
     } catch {
       toast.error("Motor bilgileri güncellenirken sunucuya ulaşılamadı.");
@@ -394,10 +397,12 @@ export default function MotorlarPage() {
           name={editName}
           hours={editHours}
           load={editLoad}
+          forecastDailyHours={editForecastDailyHours}
           saving={savingEdit}
           onNameChange={setEditName}
           onHoursChange={setEditHours}
           onLoadChange={setEditLoad}
+          onForecastDailyHoursChange={setEditForecastDailyHours}
           onClose={() => setEditingEngine(null)}
           onSubmit={saveEngineChanges}
         />

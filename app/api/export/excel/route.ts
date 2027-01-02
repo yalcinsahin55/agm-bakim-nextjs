@@ -64,7 +64,7 @@ async function createForecastExcel(context: ForecastExportContext): Promise<Resp
     { "ALAN": "Hedef yıldan önce", "DEĞER": summary.before_target_year_count },
     { "ALAN": "Hedef yıl içi", "DEĞER": summary.target_year_count },
     { "ALAN": "Hariç tutulan bakım türleri", "DEĞER": context.excludedTypeLabels.length ? context.excludedTypeLabels.join(", ") : "Yok" },
-    { "ALAN": "Hesaplama varsayımı", "DEĞER": "Motor günde 24 saat çalışır; kalan saat / 24 = yaklaşık gün" },
+    { "ALAN": "Hesaplama varsayımı", "DEĞER": "Her satırdaki motorun günlük tahmin saati kullanılır; ayar yoksa 24 sa/gün. Kalan motor saati / günlük tahmin saati = yaklaşık takvim günü." },
   ]);
   if (logoId !== null) summarySheet.addImage(logoId, { tl: { col: 3, row: 0 }, ext: { width: 180, height: 27 } });
 
@@ -76,6 +76,7 @@ async function createForecastExcel(context: ForecastExportContext): Promise<Resp
     "SON BAKIM SAATİ": row.last_maintenance_hours,
     "KALAN SAAT": row.category === "overdue" ? 0 : row.remaining_hours,
     "GECİKME SAATİ": row.overdue_hours,
+    "TAHMİN VARSAYIMI (SA/GÜN)": row.forecast_daily_hours,
     "TAHMİNİ TARİH": row.category === "overdue" ? "Tamamlanmamış" : row.estimated_date_label,
     "TAHMİN YILI": row.forecast_year,
     "DURUM": row.category === "overdue" ? "Tamamlanmamış" : row.category === "before_target_year" ? "Hedef yıldan önce" : row.category === "target_year" ? "Hedef yıl" : "Tahmini plan",

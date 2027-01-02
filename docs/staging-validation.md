@@ -44,9 +44,19 @@ Round-trip testi için staging snapshot’ı alınmalı, test verisiyle kontroll
 
 ## 5. Mobil cihaz kabul testi
 
-Gerçek Android cihazda yönetici, teknisyen ve görüntüleyici hesaplarıyla şu akışlar sırayla test edilmelidir: login/logout; bakım kayıtları listesini açma; bakım tamamlama; tarih-saat seçme; teknisyen ve yardımcı teknisyen seçme; fotoğraf ekleme; PDF/Excel/Word rapor eki ekleme; mevcut private PDF ve fotoğrafı açma; bildirim görüntüleme; motor ve bakım türü filtreleri. QR kamera özelliği daha önce kaldırıldığı için kabul kriteri QR kamera değil, mevcut QR etiket sayfasının yazdırılabilir çıktısıdır.
+Gerçek cihaz kabulü ayrı staging deployment, staging test hesapları ve aşağıdaki tabloda tanımlı kanıtlarla yapılmalıdır. Başlangıç durumu her satır için **PENDING**’dir. Browser E2E, Playwright `setOffline`, local contract testi veya sayfayı yenileme Android/TWA saha testi yerine geçmez. Ayrıntılı adımlar ve kayıt şablonu: [Android/TWA saha kabul testi](android-field-acceptance.md).
 
-Offline kabul testinde kullanıcı önce test verisiyle bir bakım formunu kuyruklar, cihazı uçak moduna alır, uygulamayı kapatıp açar, tekrar login olur, bağlantıyı geri getirir ve sync sonucunu bekler. Aynı kaydın bir kez oluştuğu, fotoğraf/video/rapor placeholder’larının gerçek URL ile değiştiği, kuyrukta hata varsa `retryCount` ve kullanıcıya gösterilen hata mesajının korunduğu doğrulanır. Bu işlem production’da yapılmamalıdır; staging hesabı ve test motoru kullanılmalıdır.
+| ID | Durum | Fiziksel cihazda yapılacak kontrol | PASS ölçütü | Kanıt alanları |
+|---|---|---|---|---|
+| MOB-01 | PENDING | Android cihazdaki kurulu TWA’da uçak modunu açıp staging test hesabıyla bakım formunu kuyruğa al | Cihaz çevrimdışıyken iş bekleyen olarak görünür ve server’da kayıt oluşmaz. | Cihaz/model, Android, Chrome/TWA sürümü, staging commit SHA, hesap rol rumuzu, tarih, adım/sonuç, kayıt ID, ekran kaydı/log konumu |
+| MOB-02 | PENDING | TWA sürecini gerçekten sonlandırıp yeniden aç | Kuyruk işi ve varsa medya korunur. Sadece sayfa yenileme bu kontrolü geçirmez. | MOB-01 alanları ve uygulama sürecinin nasıl sonlandırıldığı |
+| MOB-03 | PENDING | Yeniden login olup bağlantıyı açarak queue sync çalıştır | Aynı `client_request_id` ile tam bir server kaydı oluşur, queue temizlenir ve tüm medya placeholder’ları gerçek URL olur; retry duplicate oluşturmaz. | MOB-01 alanları, sync sonucu, `client_request_id`, request ID ve server kayıt doğrulaması |
+| MOB-04 | PENDING | A kullanıcısının bekleyen işi varken B hesabıyla login/sync denemesi | B işi göremez veya gönderemez; owner uyuşmazlığı reddedilir. A tekrar login olduğunda kendi işi sync olur. | Cihaz/OS/commit, A ve B rol rumuzları, istek sonucu ve kanıt konumu |
+| MOB-05 | PENDING | Yönetici, teknisyen ve görüntüleyiciyle temel Android akışlarını dene: login/logout, liste, tamamlama, tarih-saat, teknisyenler, fotoğraf, Office/PDF ekleri, private dosya, bildirim ve filtreler | Her rol yalnızca izinli aksiyonları görür ve kullanır; authenticated dosyalar doğru açılır. QR kamera değil, mevcut QR etiket sayfasının yazdırılabilir çıktısı kontrol edilir. | Her cihaz/OS/commit ve rol için ayrı sonuç; kanıt konumu |
+| A11Y-01 | PENDING | Android TalkBack açıkken login, bakım formu, hata mesajları, offline/queue/sync durumu ve temel navigasyon | Kontrol adı/durumu ve hatalar duyulur; odak sırası anlamlıdır; görevler ekran okuyucuyla tamamlanabilir. | Cihaz/model, Android ve TalkBack sürümü, commit SHA, test adımları/sonucu, hassas veri içermeyen kanıt konumu |
+| A11Y-02 | PENDING | iOS cihaz varsa VoiceOver ile aynı kritik görevler | Kontrol adı/durumu ve hatalar duyulur; odak sırası anlamlıdır; görevler ekran okuyucuyla tamamlanabilir. Android sonucundan ayrı kaydedilir. | Cihaz/model, iOS ve VoiceOver sürümü, commit SHA, test adımları/sonucu, hassas veri içermeyen kanıt konumu |
+
+Her satır için test eden ve tarih/saat de kaydedilmelidir. FAIL veya BLOCKED durumunda gerçekleşen sonuç, hata/request ID ve engel yazılmalıdır. PASS yalnızca gerçek cihaz/OS, staging commit SHA, test adımları, sonuç ve kanıt konumu kaydedildikten sonra verilir. Parola, session cookie veya özel dosya içeriği kaydedilmez. Üretim verisiyle test yapılmaz.
 
 ## 6. Performans ölçümü
 
@@ -56,4 +66,4 @@ Read-only route’larda önceki ölçümle karşılaştırma yapılır. `include
 
 ## 7. Son kabul kriteri
 
-Staging’de yetki matrisi, duplicate/idempotency, restore dry-run ve round-trip, media/PDF akışı, gerçek Android offline sync ve p95 performans ölçümü tamamlanmadan production için “tam E2E doğrulandı” ifadesi kullanılmamalıdır. Production’daki mevcut doğrulama şu an GET-only smoke kapsamındadır; write ve upload akışlarının kullanıcı kontrollü test sonucu ayrıca kaydedilmelidir.
+Staging’de yetki matrisi, duplicate/idempotency, restore dry-run ve round-trip, media/PDF akışı, gerçek Android offline sync, TalkBack/uygulanıyorsa VoiceOver kontrolleri ve p95 performans ölçümü tamamlanıp kanıtlanmadan production için “tam E2E doğrulandı” ifadesi kullanılmamalıdır. MOB-01–MOB-05 ve A11Y-01–A11Y-02; cihaz, OS, commit SHA, test sonucu ve kanıt konumu Android saha kabul runbook’unda kaydedilene kadar PENDING kalır. Production’daki mevcut doğrulama GET-only smoke kapsamındadır; write ve upload sonuçları local/CI kontrollerinden ayrı kaydedilmelidir.

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ObjectId, type ClientSession } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
-import { requiresMongoTransactions, supportsMongoTransactions } from "@/lib/mongoTransactions";
+import { MongoTransactionsUnavailableError, requiresMongoTransactions, supportsMongoTransactions } from "@/lib/mongoTransactions";
 import { getCurrentUser } from "@/lib/auth";
 import { recordSchema, formatZodError, type RecordInput } from "@/lib/schemas";
 import { writeAuditLog } from "@/lib/audit";
@@ -281,10 +281,18 @@ export async function postRecord(req: NextRequest) {
     const mongoClient = await getMongoClient();
     const transactionSupported = await supportsMongoTransactions(db);
     if (!transactionSupported && requiresMongoTransactions()) {
-      throw new Error("MongoDB transaction support is required in production.");
+      throw new MongoTransactionsUnavailableError();
     }
     const session = transactionSupported ? mongoClient.startSession() : undefined;
     const completedLabels: string[] = [type_label];
+    const createAuditInput = () => ({
+      user,
+      action: "create" as const,
+      entity: "maintenance_record",
+      entityId: groupId,
+      summary: `${engine.name} için ${completedLabels.join(", ")} bakımı oluşturuldu${shouldConfirmOnCreate ? " ve yönetici tarafından teyit edildi" : "; yönetici teyidi bekleniyor"}`,
+      after: { engine_id, type_key, type_label, hour_at_completion, completedLabels, technician_id: responsibleTechnicianId, technician_name: responsibleTechnicianName, technician_source: useExternalService ? "external_service" : "internal", external_service_name: externalServiceName || undefined, other_technician_ids: otherTechnicians.map((technician) => technician.id), responsible_technician_duration: responsibleDurationMinutes, technician_contributions: technicianContributions, report_attachment_count: normalizedReportAttachments.length, completion_confirmation: completion_confirmation === true, manager_confirmation_status: managerConfirmationStatus, manager_confirmed: shouldConfirmOnCreate, confirmation_required: !shouldConfirmOnCreate, maintenance_start_at: maintenanceStartAt, maintenance_end_at: maintenanceEndAt, maintenance_duration_minutes: maintenanceDurationMinutes },
+    });
 
     try {
       const groupedWrite = async () => {
@@ -343,6 +351,11 @@ export async function postRecord(req: NextRequest) {
           );
           await appendEngineHistoryEntry(db, engine_id, historyEntry, session);
         }
+
+        if (session) {
+          operationStep = "write_audit";
+          await writeAuditLog(db, { ...createAuditInput(), session });
+        }
       };
       if (session) {
         await session.withTransaction(groupedWrite);
@@ -353,20 +366,28 @@ export async function postRecord(req: NextRequest) {
       if (session) await session.endSession();
     }
 
-    operationStep = "write_audit";
-    await writeAuditLog(db, {
-      user,
-      action: "create",
-      entity: "maintenance_record",
-      entityId: groupId,
-      summary: `${engine.name} için ${completedLabels.join(", ")} bakımı oluşturuldu${shouldConfirmOnCreate ? " ve yönetici tarafından teyit edildi" : "; yönetici teyidi bekleniyor"}`,
-      after: { engine_id, type_key, type_label, hour_at_completion, completedLabels, technician_id: responsibleTechnicianId, technician_name: responsibleTechnicianName, technician_source: useExternalService ? "external_service" : "internal", external_service_name: externalServiceName || undefined, other_technician_ids: otherTechnicians.map((technician) => technician.id), responsible_technician_duration: responsibleDurationMinutes, technician_contributions: technicianContributions, report_attachment_count: normalizedReportAttachments.length, completion_confirmation: completion_confirmation === true, manager_confirmation_status: managerConfirmationStatus, manager_confirmed: shouldConfirmOnCreate, confirmation_required: !shouldConfirmOnCreate, maintenance_start_at: maintenanceStartAt, maintenance_end_at: maintenanceEndAt, maintenance_duration_minutes: maintenanceDurationMinutes },
-    });
+    if (!session) {
+      // A standalone development MongoDB can commit records without transactions.
+      // Do not report an already-committed maintenance record as failed if its audit write fails.
+      operationStep = "write_audit";
+      try {
+        await writeAuditLog(db, createAuditInput());
+      } catch (auditError) {
+        console.warn("Bakım kaydı audit kaydı yazılamadı; kayıt oluşturuldu.", auditError instanceof Error ? auditError.name : "UnknownError");
+      }
+    }
     invalidateMaintenancePanelServerCache();
     operationStep = "refresh_notifications";
     await refreshUserMaintenanceNotificationsBestEffort(db, user);
     return NextResponse.json({ ok: true, completed: completedLabels, confirmed: shouldConfirmOnCreate, confirmation_required: !shouldConfirmOnCreate });
   } catch (error) {
+    if (error instanceof MongoTransactionsUnavailableError) {
+      console.error("POST /api/records hizmet kullanılamıyor:", `step=${operationStep}`, "code=TRANSACTIONS_UNAVAILABLE");
+      return NextResponse.json(
+        { error: "Bakım kaydı hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.", code: "SERVICE_UNAVAILABLE" },
+        { status: 503 },
+      );
+    }
     const errorCode = typeof error === "object" && error !== null && "code" in error && typeof (error as { code?: unknown }).code === "number"
       ? ` code=${String((error as { code: number }).code)}`
       : "";

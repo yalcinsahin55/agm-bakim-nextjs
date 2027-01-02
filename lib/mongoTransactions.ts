@@ -1,5 +1,12 @@
 import type { Db } from "mongodb";
 
+export class MongoTransactionsUnavailableError extends Error {
+  constructor() {
+    super("MongoDB transactions are required but unavailable.");
+    this.name = "MongoTransactionsUnavailableError";
+  }
+}
+
 export async function supportsMongoTransactions(db: Db): Promise<boolean> {
   try {
     const hello = await db.command({ hello: 1 });

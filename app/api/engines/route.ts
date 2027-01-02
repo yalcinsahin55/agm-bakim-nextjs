@@ -12,6 +12,7 @@ import { isSafeMongoPathSegment } from "@/lib/mongoSecurity";
 import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import { writeAuditLog } from "@/lib/audit";
 import { MAX_SMALL_JSON_REQUEST_BYTES, parseJsonBodyLimited } from "@/lib/requestLimits";
+import { forecastDailyHoursSchema } from "@/lib/engineMutation";
 
 export const dynamic = "force-dynamic";
 
@@ -102,8 +103,8 @@ async function postEngine(req: NextRequest) {
       );
     }
     const body = bodyResult.value;
-    const { name, hours, load_kw, maintenance_assignments } = typeof body === "object" && body !== null && !Array.isArray(body)
-      ? body as { name?: unknown; hours?: unknown; load_kw?: unknown; maintenance_assignments?: unknown }
+    const { name, hours, load_kw, maintenance_assignments, forecast_daily_hours } = typeof body === "object" && body !== null && !Array.isArray(body)
+      ? body as { name?: unknown; hours?: unknown; load_kw?: unknown; maintenance_assignments?: unknown; forecast_daily_hours?: unknown }
       : {};
     const normalizedName = typeof name === "string" ? name.trim() : "";
     if (!normalizedName) {
@@ -116,6 +117,10 @@ async function postEngine(req: NextRequest) {
     const parsedLoadKw = parseNonNegativeNumber(load_kw);
     if (parsedHours === null || parsedLoadKw === null) {
       return NextResponse.json({ error: "Motor saati ve yük değeri geçerli, negatif olmayan sayılar olmalıdır." }, { status: 400 });
+    }
+    const parsedForecastDailyHours = forecast_daily_hours === undefined ? undefined : forecastDailyHoursSchema.safeParse(forecast_daily_hours);
+    if (parsedForecastDailyHours && !parsedForecastDailyHours.success) {
+      return NextResponse.json({ error: parsedForecastDailyHours.error.issues[0]?.message || "Günlük tahmin saati 0 ile 24 arasında olmalıdır." }, { status: 400 });
     }
 
     const assignments = Array.isArray(maintenance_assignments)
@@ -143,6 +148,7 @@ async function postEngine(req: NextRequest) {
       name: normalizedName,
       hours: parsedHours,
       load_kw: parsedLoadKw,
+      ...(parsedForecastDailyHours?.success ? { forecast_daily_hours: parsedForecastDailyHours.data } : {}),
       updated_at: now,
       history: [{ date: now.toISOString(), hours: parsedHours, load_kw: parsedLoadKw }],
     };
@@ -161,7 +167,7 @@ async function postEngine(req: NextRequest) {
       entity: "engine",
       entityId: normalizedName,
       summary: `${normalizedName} motoru oluşturuldu`,
-      after: { engine_id: normalizedName, name: normalizedName, hours: parsedHours, load_kw: parsedLoadKw, maintenance_assignments: assignments },
+      after: { engine_id: normalizedName, name: normalizedName, hours: parsedHours, load_kw: parsedLoadKw, ...(parsedForecastDailyHours?.success ? { forecast_daily_hours: parsedForecastDailyHours.data } : {}), maintenance_assignments: assignments },
     });
     invalidateMaintenancePanelServerCache();
     return NextResponse.json(doc);

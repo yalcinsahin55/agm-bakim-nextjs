@@ -43,6 +43,7 @@ export interface Engine {
   name: string;
   hours: number;
   load_kw: number;
+  forecast_daily_hours?: number;
   updated_at: Date | string;
   history: EngineHistoryEntry[];
 }

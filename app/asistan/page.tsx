@@ -1,28 +1,12 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import TopBar from "@/components/TopBar";
 import BottomNav from "@/components/BottomNav";
-import AssistantExportPanel from "@/components/AssistantExportPanel";
-import AssistantResultDetails, { detailHref } from "@/components/AssistantResultDetails";
 import { useCurrentUser } from "@/lib/useCurrentUser";
-
-interface AssistantMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  title?: string;
-  data?: Record<string, unknown>;
-  intent?: string;
-  period?: string;
-  dateRange?: { from: string; to: string } | null;
-  generatedAt?: string;
-  error?: boolean;
-  exportQuery?: Record<string, string>;
-  question?: string;
-}
+import AssistantConversation, { type AssistantMessage } from "./_components/AssistantConversation";
+import AssistantVoiceInput from "./_components/AssistantVoiceInput";
 
 const QUICK_QUESTIONS = [
   "Bu ay kaç bakım yapıldı?",
@@ -52,101 +36,6 @@ const QUICK_QUESTIONS = [
   "AGM 7 için tüm bakım türlerinde kalan ve çalışılan süreleri göster.",
 ];
 
-
-function formatDate(value: unknown): string {
-  if (!value) return "—";
-  const date = new Date(String(value));
-  if (!Number.isFinite(date.getTime())) return "—";
-  return date.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
-}
-
-function formatDateOnly(value: unknown): string {
-  const match = typeof value === "string" ? value.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
-  return match ? `${match[3]}.${match[2]}.${match[1]}` : "—";
-}
-
-
-type SpeechRecognitionLike = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  onstart: (() => void) | null;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-};
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
-
-function VoiceInputButton({ disabled, onTranscript }: { disabled: boolean; onTranscript: (text: string) => void }) {
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const [supported, setSupported] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [status, setStatus] = useState("");
-
-  useEffect(() => {
-    const speechWindow = window as typeof window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
-    setSupported(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
-    return () => {
-      try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
-      recognitionRef.current = null;
-    };
-  }, []);
-
-  if (!supported) return <span role="status" aria-live="polite" className="max-w-[150px] text-[9px] leading-3 text-faint">Bu tarayıcı sesli girişi desteklemiyor. Soruyu yazabilir veya telefon klavyesinin mikrofonunu kullanabilirsin.</span>;
-
-  function toggleListening() {
-    const speechWindow = window as typeof window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
-    if (listening) {
-      try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
-      return;
-    }
-    try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
-    recognitionRef.current = null;
-    const Constructor = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-    if (!Constructor) return;
-    const recognition = new Constructor();
-    recognition.lang = "tr-TR";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => { setListening(true); setStatus("Dinleniyor... Konuşabilirsin."); };
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-      if (transcript) {
-        onTranscript(transcript);
-        setStatus("Soru hazırlandı; göndermeden önce kontrol edebilirsin.");
-      } else {
-        setStatus("Ses algılanamadı; tekrar deneyebilir veya yazabilirsin.");
-      }
-    };
-    recognition.onerror = (event) => {
-      setListening(false);
-      recognitionRef.current = null;
-      const errorMessage = event.error === "not-allowed" || event.error === "service-not-allowed"
-        ? "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver veya soruyu yaz."
-        : event.error === "no-speech"
-          ? "Ses algılanamadı; tekrar deneyebilir veya yazabilirsin."
-          : "Sesli giriş başlatılamadı; soruyu yazabilirsin.";
-      setStatus(errorMessage);
-    };
-    recognition.onend = () => { setListening(false); recognitionRef.current = null; };
-    recognitionRef.current = recognition;
-    setStatus("Mikrofon başlatılıyor...");
-    try {
-      recognition.start();
-    } catch {
-      setListening(false);
-      recognitionRef.current = null;
-      setStatus("Sesli giriş başlatılamadı. Mikrofon iznini ve tarayıcı ayarlarını kontrol et.");
-    }
-  }
-
-  return <div className="flex min-w-[74px] flex-col items-start gap-1"><button type="button" onClick={toggleListening} disabled={disabled} aria-label={listening ? "Sesli girişi durdur" : "Sesli soru söyle"} aria-pressed={listening} className={`rounded-control border px-3 py-2.5 text-[10px] font-bold transition ${listening ? "border-red/50 bg-red/10 text-red" : "border-border bg-panel text-muted hover:border-amber/50 hover:text-amber"} disabled:cursor-not-allowed disabled:opacity-50`}>{listening ? "Durdur" : "Mikrofon"}</button>{status && <span role="status" aria-live="polite" className="max-w-[150px] text-[9px] leading-3 text-faint">{status}</span>}</div>;
-}
 
 function localDateString(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -200,37 +89,6 @@ function buildExportQuery(intent: string | undefined, period: string | undefined
   return query;
 }
 
-
-function AppliedFilters({ data, dateRange }: { data: Record<string, unknown>; dateRange?: { from: string; to: string } | null }) {
-  const filters = data.filters && typeof data.filters === "object" ? data.filters as Record<string, unknown> : {};
-  const items: string[] = [];
-  if (dateRange) items.push(`${formatDateOnly(dateRange.from)} – ${formatDateOnly(dateRange.to)}`);
-  if (typeof filters.engine === "string" && filters.engine) items.push(`Motor: ${filters.engine}`);
-  if (typeof filters.maintenance_type === "string" && filters.maintenance_type) items.push(`Tür: ${filters.maintenance_type}`);
-  if (typeof filters.target_year === "number") items.push(`Plan yılı: ${filters.target_year}`);
-  const excludedTypeLabels = Array.isArray(data.excluded_type_labels) ? data.excluded_type_labels.filter((value): value is string => typeof value === "string") : [];
-  if (excludedTypeLabels.length) items.push(`Hariç: ${excludedTypeLabels.join(", ")}`);
-  if (typeof filters.maintenance_period_hours === "number") items.push(`Periyot: ${filters.maintenance_period_hours.toLocaleString("tr-TR")} saat`);
-  if (filters.role === "responsible") items.push("Rol: Sorumlu");
-  if (filters.role === "support") items.push("Rol: Yardımcı");
-  if (filters.source === "internal") items.push("Kaynak: İç ekip");
-  if (filters.source === "external_service") items.push("Kaynak: Dış hizmet");
-  if (typeof filters.service === "string" && filters.service) items.push(`Servis: ${filters.service}`);
-  const evidenceLabels: Record<string, string> = { photo: "Fotoğraf", video: "Video", note: "Not", checklist: "Kontrol listesi" };
-  const statusLabels: Record<string, string> = { overdue: "Gecikmiş", critical: "Kritik", upcoming: "Yaklaşan", normal: "Normal" };
-  if (typeof filters.evidence === "string" && filters.evidence) items.push(`Kanıt: ${evidenceLabels[filters.evidence] || filters.evidence}`);
-  if (typeof filters.status === "string" && filters.status) items.push(`Durum: ${statusLabels[filters.status] || filters.status}`);
-  const recordLabels: Record<string, string> = { backdated: "Geriye dönük kayıt", missing_time: "Eksik başlangıç/bitiş", unconfirmed: "Yönetici teyidi bekliyor" };
-  const recordFilters = Array.isArray(filters.record_filters) ? filters.record_filters.filter((value): value is string => typeof value === "string") : [];
-  recordFilters.forEach((filter) => items.push(recordLabels[filter] || filter));
-  if (filters.team_only === true) items.push("Ekip çalışması");
-  const hourRange = filters.hour_range && typeof filters.hour_range === "object" ? filters.hour_range as Record<string, unknown> : null;
-  const durationRange = filters.duration_range && typeof filters.duration_range === "object" ? filters.duration_range as Record<string, unknown> : null;
-  if (hourRange && (hourRange.min !== undefined || hourRange.max !== undefined)) items.push(`Motor saati: ${hourRange.min ?? "…"}–${hourRange.max ?? "…"}`);
-  if (durationRange && (durationRange.min !== undefined || durationRange.max !== undefined)) items.push(`Süre: ${durationRange.min ?? "…"}–${durationRange.max ?? "…"}`);
-  if (!items.length) return null;
-  return <div className="mt-2 flex min-w-0 max-w-full flex-wrap gap-1.5" aria-label="Uygulanan filtreler"><span className="text-[9px] font-bold uppercase tracking-wide text-faint">Filtreler:</span>{items.map((item) => <span key={item} className="rounded-full border border-border bg-panel2 px-2 py-0.5 text-[9px] text-muted">{item}</span>)}</div>;
-}
 
 export default function AssistantPage() {
   const { user, loading } = useCurrentUser();
@@ -315,5 +173,5 @@ export default function AssistantPage() {
 
   if (loading) return <div className="min-h-screen bg-bg p-4 text-sm text-muted">Bakım Asistanı yükleniyor...</div>;
 
-  return <div className="assistant-shell min-h-screen min-w-0 max-w-full overflow-x-hidden pb-20"><TopBar title="Bakım Asistanı" subtitle="Salt okunur rapor yardımcısı" /><main className="mx-auto flex min-w-0 w-full max-w-4xl flex-col gap-4 px-4 py-4"><div className="rounded-card border border-amber/30 bg-gradient-to-br from-panel to-panel2 p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-base font-extrabold text-text">Raporlarını sor</div><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted">Asistan AGM Bakım’daki rapor, motor saati/yükü, bakım planları, karter basıncı, yağ analizleri, teknik kartlar, teknisyenler ve kendi bildirimlerin gibi güvenli verileri okur. Kayıt oluşturmaz, düzenlemez, silmez ve teknisyen atamaz.</p></div><span className="flex-shrink-0 rounded-full border border-green/30 bg-green/10 px-2.5 py-1 text-[9px] font-bold text-green">SALT OKUNUR</span></div></div><section aria-label="Hızlı sorular"><div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">Hızlı sorular</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{QUICK_QUESTIONS.map((item) => <button key={item} type="button" onClick={() => void ask(item)} disabled={!canAsk} className="flex min-h-[52px] w-full items-center justify-start rounded-control border border-border bg-panel px-3 py-2.5 text-left text-[10px] font-semibold leading-4 text-muted transition hover:border-amber/50 hover:text-text disabled:cursor-not-allowed disabled:opacity-50">{item}</button>)}</div></section><section aria-label="Asistan konuşması" className="flex min-w-0 max-w-full flex-col gap-3">{messages.map((message) => <div key={message.id} id={message.id} className={`scroll-mt-24 flex min-w-0 max-w-full ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`assistant-result min-w-0 w-full max-w-full rounded-card border p-3.5 ${message.role === "user" ? "border-amber/30 bg-amber/10 sm:max-w-xl" : message.error ? "border-red/30 bg-red/5" : "border-border bg-panel"}`}><div className="flex items-center justify-between gap-2"><div className="text-[10px] font-bold uppercase tracking-wide text-faint">{message.role === "user" ? "Sen" : message.title || "Bakım Asistanı"}</div>{message.role === "assistant" && message.intent && <span className="text-[9px] text-faint">{message.dateRange ? `${formatDateOnly(message.dateRange.from)} – ${formatDateOnly(message.dateRange.to)}` : message.period === "month" ? "Bu ay" : message.period === "3months" ? "Son 3 ay" : message.period === "year" ? "Bu yıl" : "Tümü"}</span>}</div><div className="mt-1.5 whitespace-pre-wrap text-[12px] leading-5 text-text">{message.text}</div>{message.role === "assistant" && message.question && !message.error && message.data && message.intent && <AssistantExportPanel question={message.question} intent={message.intent} data={message.data} exportQuery={message.exportQuery} canManageLogo={user?.role === "yonetici"} />}{message.data && message.intent && <AppliedFilters data={message.data} dateRange={message.dateRange} />}{message.data && message.intent && <AssistantResultDetails data={message.data} intent={message.intent} onForecastExcludedTypesChange={message.intent === "maintenance_forecast" ? (excludedTypes) => updateForecastExcludedTypes(message.id, excludedTypes) : undefined} />}{message.role === "assistant" && message.intent && detailHref(message.intent) && <Link href={detailHref(message.intent)!} className="mt-3 inline-flex text-[10px] font-bold text-amber hover:underline">Detay raporunu aç →</Link>}{message.generatedAt && <div className="mt-2 text-[9px] text-faint">Rapor verisi: {formatDate(message.generatedAt)}</div>}</div></div>)}{sending && <div className="flex justify-start"><div className="rounded-card border border-border bg-panel px-3.5 py-3 text-[11px] text-muted">Raporlar okunuyor...</div></div>}</section><form onSubmit={submit} className="assistant-question-bar sticky bottom-16 z-10 min-w-0 max-w-full rounded-card border border-border bg-bg/95 p-2 shadow-xl backdrop-blur"><div className="flex gap-2"><VoiceInputButton disabled={!canAsk} onTranscript={(text) => setQuestion((current) => `${current.trim()}${current.trim() ? " " : ""}${text.trim()}`.slice(0, 300))} /><input value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={handleKeyDown} maxLength={300} disabled={!canAsk} placeholder="Örn. Bu ay kaç bakım yapıldı?" aria-label="Bakım asistanına soru yazın" className="min-w-0 flex-1 rounded-control border border-border bg-panel px-3 py-2.5 text-[12px] text-text outline-none placeholder:text-faint focus:border-amber/60" /><button type="submit" disabled={!canAsk || !question.trim()} className="rounded-control bg-amber px-4 py-2.5 text-[11px] font-bold text-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">{sending ? "..." : "Sor"}</button></div><div className="mt-1 px-1 text-right text-[9px] text-faint">{question.length}/300 · Yalnızca rapor okuma</div></form></main><BottomNav /></div>;
+  return <div className="assistant-shell min-h-screen min-w-0 max-w-full overflow-x-hidden pb-20"><TopBar title="Bakım Asistanı" subtitle="Salt okunur rapor yardımcısı" /><main className="mx-auto flex min-w-0 w-full max-w-4xl flex-col gap-4 px-4 py-4"><div className="rounded-card border border-amber/30 bg-gradient-to-br from-panel to-panel2 p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-base font-extrabold text-text">Raporlarını sor</div><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted">Asistan AGM Bakım’daki rapor, motor saati/yükü, bakım planları, karter basıncı, yağ analizleri, teknik kartlar, teknisyenler ve kendi bildirimlerin gibi güvenli verileri okur. Kayıt oluşturmaz, düzenlemez, silmez ve teknisyen atamaz.</p></div><span className="flex-shrink-0 rounded-full border border-green/30 bg-green/10 px-2.5 py-1 text-[9px] font-bold text-green">SALT OKUNUR</span></div></div><section aria-label="Hızlı sorular"><div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">Hızlı sorular</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{QUICK_QUESTIONS.map((item) => <button key={item} type="button" onClick={() => void ask(item)} disabled={!canAsk} className="flex min-h-[52px] w-full items-center justify-start rounded-control border border-border bg-panel px-3 py-2.5 text-left text-[10px] font-semibold leading-4 text-muted transition hover:border-amber/50 hover:text-text disabled:cursor-not-allowed disabled:opacity-50">{item}</button>)}</div></section><AssistantConversation messages={messages} sending={sending} canManageLogo={user?.role === "yonetici"} onForecastExcludedTypesChange={updateForecastExcludedTypes} /><form onSubmit={submit} className="assistant-question-bar sticky bottom-16 z-10 min-w-0 max-w-full rounded-card border border-border bg-bg/95 p-2 shadow-xl backdrop-blur"><div className="flex gap-2"><AssistantVoiceInput disabled={!canAsk} onTranscript={(text) => setQuestion((current) => `${current.trim()}${current.trim() ? " " : ""}${text.trim()}`.slice(0, 300))} /><input value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={handleKeyDown} maxLength={300} disabled={!canAsk} placeholder="Örn. Bu ay kaç bakım yapıldı?" aria-label="Bakım asistanına soru yazın" className="min-w-0 flex-1 rounded-control border border-border bg-panel px-3 py-2.5 text-[12px] text-text outline-none placeholder:text-faint focus:border-amber/60" /><button type="submit" disabled={!canAsk || !question.trim()} className="rounded-control bg-amber px-4 py-2.5 text-[11px] font-bold text-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">{sending ? "..." : "Sor"}</button></div><div className="mt-1 px-1 text-right text-[9px] text-faint">{question.length}/300 · Yalnızca rapor okuma</div></form></main><BottomNav /></div>;
 }

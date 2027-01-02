@@ -8,6 +8,7 @@ import { ensureAppIndexes } from "@/lib/dbIndexes";
 import { withApiTiming } from "@/lib/performance";
 import { enforceApiRateLimit } from "@/lib/apiRateLimit";
 import { maintenanceDateCandidateMatch } from "@/lib/maintenanceDateQuery";
+import { turkeyDateEndExclusive, turkeyDateStart, turkeyMonthEndExclusive } from "@/lib/turkeyCalendar";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +45,9 @@ async function getEngineReport(req: NextRequest, context: { params: Promise<{ id
     const monthMatch = /^(\d{4})-(\d{2})$/.exec(month || "");
     const monthNumber = monthMatch ? Number(monthMatch[2]) : 0;
     const validMonth = monthMatch && monthNumber >= 1 && monthNumber <= 12 ? { year: Number(monthMatch[1]), month: monthNumber } : undefined;
-    const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? new Date(`${from}T00:00:00.000Z`) : validMonth ? new Date(Date.UTC(validMonth.year, validMonth.month - 1, 1)) : undefined;
-    const toDate = /^\d{4}-\d{2}-\d{2}$/.test(to || "") ? new Date(`${to}T23:59:59.999Z`) : validMonth ? new Date(Date.UTC(validMonth.year, validMonth.month, 0, 23, 59, 59, 999)) : undefined;
+    const fromDate = (from ? turkeyDateStart(from) : null) || (validMonth ? turkeyDateStart(`${String(validMonth.year).padStart(4, "0")}-${String(validMonth.month).padStart(2, "0")}-01`) : null) || undefined;
+    const monthKey = validMonth ? `${String(validMonth.year).padStart(4, "0")}-${String(validMonth.month).padStart(2, "0")}` : null;
+    const toDate = (to ? turkeyDateEndExclusive(to) : null) || (monthKey ? turkeyMonthEndExclusive(monthKey) : null) || undefined;
     const validFrom = fromDate && Number.isFinite(fromDate.getTime()) ? fromDate : undefined;
     const validTo = toDate && Number.isFinite(toDate.getTime()) ? toDate : undefined;
     const dateCandidate = maintenanceDateCandidateMatch(validFrom, validTo);
@@ -58,7 +60,7 @@ async function getEngineReport(req: NextRequest, context: { params: Promise<{ id
     if (validFrom || validTo) {
       pipeline.push({ $match: { maintenance_date: {
         ...(validFrom ? { $gte: validFrom } : {}),
-        ...(validTo ? { $lte: validTo } : {}),
+        ...(validTo ? { $lt: validTo } : {}),
       } } });
     }
     pipeline.push({

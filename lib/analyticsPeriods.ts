@@ -1,3 +1,5 @@
+import { isDateKey, shiftDateKey, shiftMonthKey, turkeyDateEndExclusive, turkeyDateKey, turkeyDateStart, turkeyMonthEndExclusive } from "./turkeyCalendar.ts";
+
 export type AnalyticsWorkPeriod = "week" | "month" | "3months" | "year" | "total";
 
 type DateRangeOptions = {
@@ -7,45 +9,58 @@ type DateRangeOptions = {
   to?: string | null;
 };
 
-function parseDate(value: string | null | undefined, endOfDay = false): Date | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-  if (endOfDay) date.setUTCHours(23, 59, 59, 999);
-  return date;
+function monthStart(monthKey: string): Date | null {
+  return /^\d{4}-\d{2}$/.test(monthKey) ? turkeyDateStart(`${monthKey}-01`) : null;
+}
+
+function currentExclusiveEnd(now: Date): Date {
+  return new Date(now.getTime() + 1);
 }
 
 export function analyticsWorkRange(now: Date, period: AnalyticsWorkPeriod, options: DateRangeOptions = {}): { from: Date; to: Date } | null {
   if (!Number.isFinite(now.getTime())) return null;
   if (options.from || options.to) {
-    const from = parseDate(options.from) || new Date(0);
-    const to = parseDate(options.to, true) || now;
-    return from <= to ? { from, to } : null;
+    const from = options.from ? turkeyDateStart(options.from) : new Date(0);
+    const to = options.to ? turkeyDateEndExclusive(options.to) : currentExclusiveEnd(now);
+    return from && to && from < to ? { from, to } : null;
   }
   if (period === "total") return null;
+
+  const today = turkeyDateKey(now);
+  const currentMonth = today.slice(0, 7);
+  if (!today || !currentMonth) return null;
+
   if (period === "week") {
-    const selectedStart = parseDate(options.weekStart);
-    const from = selectedStart || new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
-    const to = new Date(from);
-    to.setUTCDate(to.getUTCDate() + 7);
-    to.setUTCMilliseconds(-1);
-    return { from, to };
+    const selectedStart = options.weekStart && isDateKey(options.weekStart) ? options.weekStart : null;
+    const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+    const mondayOffset = (weekday + 6) % 7;
+    const startKey = selectedStart || shiftDateKey(today, -mondayOffset);
+    const endKey = startKey ? shiftDateKey(startKey, 7) : null;
+    const from = startKey ? turkeyDateStart(startKey) : null;
+    const to = endKey ? turkeyDateStart(endKey) : null;
+    return from && to ? { from, to } : null;
   }
+
   if (period === "3months") {
-    return { from: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)), to: now };
+    const startMonth = shiftMonthKey(currentMonth, -2);
+    const from = startMonth ? monthStart(startMonth) : null;
+    return from ? { from, to: currentExclusiveEnd(now) } : null;
   }
+
   if (period === "year") {
-    return { from: new Date(Date.UTC(now.getUTCFullYear(), 0, 1)), to: now };
+    const from = turkeyDateStart(`${today.slice(0, 4)}-01-01`);
+    return from ? { from, to: currentExclusiveEnd(now) } : null;
   }
-  if (options.month && /^\d{4}-\d{2}$/.test(options.month)) {
-    const [year, month] = options.month.split("-").map(Number);
-    if (!Number.isInteger(year) || month < 1 || month > 12) return null;
-    const from = new Date(Date.UTC(year, month - 1, 1));
-    const to = new Date(Date.UTC(year, month, 1) - 1);
-    return { from, to };
+
+  if (options.month) {
+    const from = monthStart(options.month);
+    const to = turkeyMonthEndExclusive(options.month);
+    return from && to ? { from, to } : null;
   }
-  return { from: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1)), to: now };
+
+  const startMonth = shiftMonthKey(currentMonth, -11);
+  const from = startMonth ? monthStart(startMonth) : null;
+  return from ? { from, to: currentExclusiveEnd(now) } : null;
 }
 
 export function analyticsWorkRangeLabel(period: AnalyticsWorkPeriod): string {

@@ -4,21 +4,22 @@ import type { AssistantPeriod, AssistantQuery, AssistantStatusFilter } from "./a
 import { enginesCollection, maintenanceTypesCollection } from "./dbCollections.ts";
 import { dateKeyLabel } from "./maintenanceForecast.ts";
 import { getOrBuildMaintenancePanelServerPayload } from "./maintenancePanelServer.ts";
+import { shiftMonthKey, turkeyDateEndExclusive, turkeyDateKey, turkeyDateStart } from "./turkeyCalendar.ts";
 
-export function currentTurkeyDateKey(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
+export function currentTurkeyDateKey(now: Date = new Date()): string {
+  return turkeyDateKey(now);
 }
 
-export function periodStart(period: AssistantPeriod): Date | null {
-  const today = currentTurkeyDateKey();
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7)) - 1;
-  if (!Number.isInteger(year) || !Number.isInteger(month)) return null;
-  if (period === "month") return new Date(Date.UTC(year, month, 1));
-  if (period === "3months") return new Date(Date.UTC(year, month - 2, 1));
-  if (period === "year") return new Date(Date.UTC(year, 0, 1));
+export function periodStart(period: AssistantPeriod, now: Date = new Date()): Date | null {
+  const today = currentTurkeyDateKey(now);
+  if (!today) return null;
+  const monthKey = today.slice(0, 7);
+  if (period === "month") return turkeyDateStart(`${monthKey}-01`);
+  if (period === "3months") {
+    const firstMonth = shiftMonthKey(monthKey, -2);
+    return firstMonth ? turkeyDateStart(`${firstMonth}-01`) : null;
+  }
+  if (period === "year") return turkeyDateStart(`${today.slice(0, 4)}-01-01`);
   return null;
 }
 
@@ -28,10 +29,7 @@ export function periodLabel(query: AssistantQuery): string {
 }
 
 export function dateKeyStart(value: string): Date | null {
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) ? date : null;
+  return turkeyDateStart(value);
 }
 
 export function dateRangeClauses(field: "maintenance_start_at" | "created_at", from: Date, to?: Date): Array<Record<string, unknown>> {
@@ -56,9 +54,8 @@ export function periodMatch(query: AssistantQuery): Record<string, unknown> {
   });
   if (query.dateRange) {
     const from = dateKeyStart(query.dateRange.from);
-    const to = dateKeyStart(query.dateRange.to);
+    const to = turkeyDateEndExclusive(query.dateRange.to);
     if (from && to) {
-      to.setUTCDate(to.getUTCDate() + 1);
       return buildRangeMatch(from, to);
     }
   }
@@ -166,9 +163,8 @@ export async function internalRecordMatch(db: Db, query: AssistantQuery, extra: 
 export function dataDateMatch(field: string, query: AssistantQuery): Record<string, unknown> {
   if (query.dateRange) {
     const from = dateKeyStart(query.dateRange.from);
-    const to = dateKeyStart(query.dateRange.to);
+    const to = turkeyDateEndExclusive(query.dateRange.to);
     if (from && to) {
-      to.setUTCDate(to.getUTCDate() + 1);
       return { [field]: { $gte: from, $lt: to } };
     }
   }
@@ -181,9 +177,8 @@ export function isDateInAssistantQuery(value: unknown, query: AssistantQuery): b
   if (!date || !Number.isFinite(date.getTime())) return false;
   if (query.dateRange) {
     const from = dateKeyStart(query.dateRange.from);
-    const to = dateKeyStart(query.dateRange.to);
+    const to = turkeyDateEndExclusive(query.dateRange.to);
     if (!from || !to) return false;
-    to.setUTCDate(to.getUTCDate() + 1);
     return date >= from && date < to;
   }
   const start = periodStart(query.period);

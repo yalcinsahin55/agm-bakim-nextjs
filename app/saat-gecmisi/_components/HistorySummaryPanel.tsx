@@ -6,12 +6,16 @@ interface HistorySummaryPanelProps {
   history: HistoryEntry[];
   totalDelta: number;
   avgPerDay: number;
+  observedAvgPerDay: number;
+  firstReading: HistoryEntry | null;
+  lastReading: HistoryEntry | null;
   historyTotal: number;
   hasLoadData: boolean;
 }
 
-export default function HistorySummaryPanel({ history, totalDelta, avgPerDay, historyTotal, hasLoadData }: HistorySummaryPanelProps) {
+export default function HistorySummaryPanel({ history, totalDelta, avgPerDay, observedAvgPerDay, firstReading, lastReading, historyTotal, hasLoadData }: HistorySummaryPanelProps) {
   const pointLabel = (date: string) => new Date(date).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const readingContext = (reading: HistoryEntry) => `${pointLabel(reading.date)} · ${reading.hours.toLocaleString("tr-TR")} sa`;
   return (
     <>
       <div className="grid grid-cols-3 gap-2 mb-4">
@@ -37,6 +41,16 @@ export default function HistorySummaryPanel({ history, totalDelta, avgPerDay, hi
           <div className="font-mono text-[15px] font-bold text-text mt-1">{historyTotal}</div>
         </div>
       </div>
+
+      {observedAvgPerDay > 24 && (
+        <div role="alert" className="mb-4 rounded-card border border-red-500/40 bg-red-500/10 p-3 text-xs text-text">
+          <p className="font-bold text-red-400">Anomali uyarısı: Gözlenen günlük ortalama {observedAvgPerDay.toFixed(1)} sa/gün ile 24 sa/gün sınırını aşıyor.</p>
+          <p className="mt-1 text-muted">Karttaki değer 24 sa/gün ile sınırlandırılmıştır; kaynak kayıtlar değiştirilmemiştir. Kayıtları doğrulayın.</p>
+          {firstReading && lastReading && (
+            <p className="mt-1 text-faint">İlk kayıt: {readingContext(firstReading)} · Son kayıt: {readingContext(lastReading)}</p>
+          )}
+        </div>
+      )}
 
       <div className="mb-4">
             <MiniLineChart points={history.map((entry) => ({ y: entry.hours, label: pointLabel(entry.date) }))} color="#e8952f" label="Çalışma Saati" />

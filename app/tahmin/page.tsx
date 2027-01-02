@@ -9,10 +9,9 @@ import GaugeCardList from "@/components/GaugeCardList";
 import AppIcon from "@/components/ui/AppIcon";
 import { ApiFetchError } from "@/lib/apiCache";
 import { getMaintenancePanel } from "@/lib/maintenancePanel";
-import { forecastDaysFromRemainingHours } from "@/lib/forecastMath";
+import { FORECAST_DAILY_ENGINE_HOURS, forecastDaysFromRemainingHours } from "@/lib/forecastMath";
 import { STATUS_COLORS, STATUS_LABELS, type PanelItem, type StatusKey } from "@/lib/status";
 
-const MAX_DAILY_HOURS = 24;
 const INITIAL_VISIBLE_ROWS = 48;
 const statusOptions: Array<{ value: "Tümü" | StatusKey; label: string }> = [
   { value: "Tümü", label: "Tüm durumlar" },
@@ -75,14 +74,17 @@ export default function TahminPage() {
       return matchesType && matchesStatus && matchesEngine;
     });
 
-    return filtered
+      return filtered
       .map((item) => {
-        const daysLeft = item.remaining / MAX_DAILY_HOURS;
+        const dailyHours = item.forecast_daily_hours ?? FORECAST_DAILY_ENGINE_HOURS;
+        const calendarDays = forecastDaysFromRemainingHours(item.remaining, dailyHours);
+        if (calendarDays === null) return { ...item, daysLeft: null as number | null, estimatedDateLabel: "Takvim tahmini yok" };
+        const daysLeft = item.remaining / dailyHours;
         const estimatedDate = new Date();
-        estimatedDate.setDate(estimatedDate.getDate() + forecastDaysFromRemainingHours(item.remaining));
+        estimatedDate.setDate(estimatedDate.getDate() + calendarDays);
         return { ...item, daysLeft, estimatedDateLabel: estimatedDate.toLocaleDateString("tr-TR") };
       })
-      .sort((a, b) => a.daysLeft - b.daysLeft || a.engine_name.localeCompare(b.engine_name, "tr"));
+      .sort((a, b) => (a.daysLeft ?? Number.POSITIVE_INFINITY) - (b.daysLeft ?? Number.POSITIVE_INFINITY) || a.engine_name.localeCompare(b.engine_name, "tr"));
   }, [items, typeFilter, statusFilter, engineQuery]);
 
   const visibleRows = showAll ? rows : rows.slice(0, INITIAL_VISIBLE_ROWS);
@@ -145,12 +147,12 @@ export default function TahminPage() {
       <main className="max-w-7xl mx-auto px-4 py-4 space-y-4">
         <section className="bg-panel border border-border rounded-card p-4 md:p-5">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-control bg-teal/15 text-teal flex items-center justify-center text-lg font-bold flex-shrink-0" aria-hidden="true">24</div>
+            <div className="w-10 h-10 rounded-control bg-teal/15 text-teal flex items-center justify-center text-[11px] font-bold flex-shrink-0" aria-hidden="true">sa/gün</div>
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-[0.16em] text-teal font-bold">Planlama notu</p>
               <h1 className="text-base md:text-lg font-bold text-text mt-1">Motor saati bazlı en geç bakım tahmini</h1>
               <p className="text-xs text-muted leading-relaxed mt-1.5 max-w-3xl">
-                Tahminler, motorun günde 24 saat kesintisiz çalıştığı varsayımıyla motor çalışma sayacına göre hesaplanır. Bu değer personel çalışma süresi değil, bakım planlama için kullanılan tahmini takvim bilgisidir.
+                Tarihler motor başına tanımlı günlük çalışma saati varsayımıyla hesaplanır; ayar girilmemiş eski motorlarda 24 saat/gün kullanılır. Bu değer personel çalışma süresi değil, bakım planlama için kullanılan tahmini takvim bilgisidir.
               </p>
             </div>
           </div>
@@ -244,7 +246,7 @@ export default function TahminPage() {
               <GaugeCardList rows={visibleRows.map((item) => ({
                 key: `${item.engine_id}:${item.type_key}`,
                 title: item.engine_name,
-                subtitle: `${item.type_label} · Motor saati ${formatHours(item.engine_hours)} · Periyot ${formatHours(item.period)} sa · Kalan ${formatHours(Math.max(0, item.remaining))} sa`,
+                subtitle: `${item.type_label} · Motor saati ${formatHours(item.engine_hours)} · Periyot ${formatHours(item.period)} sa · Kalan ${formatHours(Math.max(0, item.remaining))} sa · Varsayım ${(item.forecast_daily_hours ?? FORECAST_DAILY_ENGINE_HOURS).toLocaleString("tr-TR")} sa/gün`,
                 status: item.status,
                 remaining: item.remaining,
                 period: item.period,

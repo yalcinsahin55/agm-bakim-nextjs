@@ -7,7 +7,7 @@ export function maintenanceDateCandidateMatch(from?: Date, to?: Date): Record<st
   if (!from && !to) return null;
   const range = {
     ...(from ? { $gte: from } : {}),
-    ...(to ? { $lte: to } : {}),
+    ...(to ? { $lt: to } : {}),
   };
   return {
     $or: [

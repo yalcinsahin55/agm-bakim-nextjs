@@ -17,6 +17,8 @@ test("forecast converts remaining motor hours into calendar days at 24 hours per
   assert.equal(forecastDaysFromRemainingHours(25), 2);
   assert.equal(forecastDaysFromRemainingHours(19_680), 820);
   assert.equal(forecastDaysFromRemainingHours(-1), 0);
+  assert.equal(forecastDaysFromRemainingHours(100, 8), 13);
+  assert.equal(forecastDaysFromRemainingHours(100, 0), null);
 });
 
 test("average motor load ignores zero and invalid readings", () => {
@@ -56,7 +58,19 @@ test("buildItems calculates scoped maintenance status and remaining hours", () =
     period: 2_000,
     remaining: 550,
     status: "normal",
+    forecast_daily_hours: 24,
   });
+});
+
+test("buildItems preserves old engines at 24h/day and passes configured values through", () => {
+  const engines = [
+    { _id: "old", name: "Eski", hours: 0, load_kw: 0, updated_at: new Date(), history: [] },
+    { _id: "configured", name: "Yeni", hours: 0, load_kw: 0, forecast_daily_hours: 8, updated_at: new Date(), history: [] },
+    { _id: "disabled", name: "Tahminsiz", hours: 0, load_kw: 0, forecast_daily_hours: 0, updated_at: new Date(), history: [] },
+  ];
+  const types = [{ _id: "oil", key: "oil", label: "Yağ", default_period_hours: 100, engine_states: {} }];
+  const items = buildItems(engines, types);
+  assert.deepEqual(items.map((item) => item.forecast_daily_hours), [24, 8, 0]);
 });
 
 test("buildItems omits disabled maintenance periods", () => {
